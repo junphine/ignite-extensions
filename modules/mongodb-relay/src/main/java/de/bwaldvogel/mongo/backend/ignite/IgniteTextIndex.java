@@ -65,12 +65,20 @@ public class IgniteTextIndex extends IgniteH2Index {
 
 	protected Boolean dynamic;
 
-	protected Set<String> hashedFields = new HashSet<>();
-
 	public IgniteTextIndex(GridKernalContext ctx, IgniteBinaryCollection collection, String name, List<IndexKey> keys,
-			boolean sparse) {
-		super(ctx, collection, name, keys, sparse);
-		initTextOptions();
+			Boolean hashed) {
+		super(ctx, collection, name, hashed==null? keys: new ArrayList<>(), true);
+		if(hashed!=null) {
+			if (hashed) {
+				this.addHashedFields(name, keys);
+			} else {
+				this.addTextFields(name, keys);
+				initTextOptions();
+			}
+		}
+		else{
+			initTextOptions();
+		}
 	}
 
 	@Override
@@ -82,11 +90,11 @@ public class IgniteTextIndex extends IgniteH2Index {
 		Set<String> exists = this.keySet();
 		for(IndexKey key: keys) {
 			if(!exists.contains(key.getKey())) {
-				this.getKeys().add(key);
+				IndexKey hashKey = new IndexKey(key.getKey(),false,key.textOptions());
+				this.getKeys().add(hashKey);
 				this.keys().add(key.getKey());
 				this.keySet().add(key.getKey());
-				hashedFields.add(key.getKey());
-				key.textOptions().append("index",indexName);
+				hashKey.textOptions().append("index",indexName);
 			}
 		}
 		return this;
@@ -96,10 +104,11 @@ public class IgniteTextIndex extends IgniteH2Index {
 		Set<String> exists = this.keySet();
 		for(IndexKey key: keys) {
 			if(!exists.contains(key.getKey())) {
-				this.getKeys().add(key);
+				IndexKey textKey = new IndexKey(key.getKey(),true,key.textOptions());
+				this.getKeys().add(textKey);
 				this.keys().add(key.getKey());
 				this.keySet().add(key.getKey());
-				key.textOptions().append("index",indexName);
+				textKey.textOptions().append("index",indexName);
 			}
 		}
 		return this;
@@ -120,19 +129,12 @@ public class IgniteTextIndex extends IgniteH2Index {
 		try{
 			addColumns(keys());
 			QueryIndexDescriptorImpl desc = appendTextIndexFields(tbl);
-			desc.setQueryIndex(buildQueryIndex());
+			if(desc!=null) {
+				desc.setQueryIndex(buildQueryIndex());
+			}
 
 			LuceneIndexAccess access = LuceneIndexAccess.getIndexAccess(ctx, this.collection.getCollectionName());
 			access.config.setStoreTextFieldValue(storedSource);
-			for(String hashedField: this.hashedFields){
-				Map<String, FieldType> fields = access.fields(this.collection.getTypeName());
-				if (storedSource) {
-					fields.put(hashedField, StringField.TYPE_STORED);
-				}
-				else{
-					fields.put(hashedField, StringField.TYPE_NOT_STORED);
-				}
-			}
 			access.init(tbl.type());
 
 		} catch (IOException e) {
@@ -175,8 +177,8 @@ public class IgniteTextIndex extends IgniteH2Index {
 			}
 		}
 		if (analyzer != null || queryAnalyzer != null) {
-			log.info("Text index '" + getName() + "' analyzer config: analyzer=" + analyzer + ", searchAnalyzer="
-					+ queryAnalyzer);
+			log.info("Text index '" + getName() + "' analyzer config: analyzer=" + analyzer + ", " +
+					"searchAnalyzer=" + queryAnalyzer);
 		}
     }
 
@@ -346,7 +348,7 @@ public class IgniteTextIndex extends IgniteH2Index {
 			for (javax.cache.Cache.Entry<Object, Object> entry : cursor) {
 				float score = entry instanceof ScoredCacheEntry ? ((ScoredCacheEntry<Object, Object>) entry).score()
 						: Float.MAX_VALUE;
-				if (score < scoreThreshold) {
+				if (scoreThreshold>0 && score < scoreThreshold) {
 					continue;
 				}
 				Document meta = new Document(scoreField, score);
@@ -380,7 +382,9 @@ public class IgniteTextIndex extends IgniteH2Index {
 			try{
 				if(tbl!=null) {
 					QueryIndexDescriptorImpl desc = appendTextIndexFields(tbl);
-					desc.setQueryIndex(buildQueryIndex());
+					if(desc!=null) {
+						desc.setQueryIndex(buildQueryIndex());
+					}
 				}
 				LuceneIndexAccess access = LuceneIndexAccess.getIndexAccess(ctx, this.collection.getCollectionName());
 				Map<String, FieldType> textFields = access.fields(this.collection.getTypeName());

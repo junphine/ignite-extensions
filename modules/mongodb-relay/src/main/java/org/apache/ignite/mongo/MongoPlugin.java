@@ -61,16 +61,19 @@ public class MongoPlugin implements IgnitePlugin {
 		List<IndexKey> keys = new ArrayList<>();
 		for(Map.Entry<String,Object> field: fieldsDesc.entrySet()) {
 			if(field.getValue() instanceof Document) {
-				IndexKey key = new IndexKey(field.getKey(),false,(Document)field.getValue());
+				IndexKey key = new IndexKey(field.getKey(),true,(Document)field.getValue());
 				keys.add(key);
 			}
 			else {
-				IndexKey key = new IndexKey(field.getKey(),field.getValue().toString().equals("1") || field.getValue().toString().equals("true"));
+				// 1 means toked, 0 means keyword
+				IndexKey key = new IndexKey(field.getKey(),field.getValue().toString().equals("1")
+						|| field.getValue().toString().equals("true")
+						|| field.getValue().toString().equals("text"),new Document("type",field.getValue().toString()));
 				keys.add(key);
 			}
 		}
 
-		IgniteTextIndex index = new IgniteTextIndex(ex.context(),coll,indexName, keys, true);
+		IgniteTextIndex index = new IgniteTextIndex(ex.context(),coll,indexName, keys, null);
 		coll.addIndex(index);
 		Document indexDesc = new Document();
 		indexDesc.append("ns", databaseName+"."+collectionName);

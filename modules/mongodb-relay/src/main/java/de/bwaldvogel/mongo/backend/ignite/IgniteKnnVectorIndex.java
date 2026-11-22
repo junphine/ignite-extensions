@@ -16,6 +16,7 @@ import org.apache.ignite.cache.query.QueryCursor;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.internal.GridKernalContext;
 import org.apache.ignite.internal.processors.cache.query.ScoredCacheEntry;
+import org.apache.ignite.internal.processors.query.GridQueryIndexDescriptor;
 import org.apache.ignite.internal.processors.query.QueryIndexDescriptorImpl;
 import org.apache.ignite.internal.processors.query.QueryTypeDescriptorImpl;
 import org.apache.ignite.internal.processors.query.schema.management.TableDescriptor;
@@ -175,12 +176,15 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 		if (textFields == null || !textFields.containsAll(keys())) {
 			return false;
 		}
-		QueryIndexDescriptorImpl desc = (QueryIndexDescriptorImpl)tbl.type().indexes().get(this.getName());
-		QueryIndex qidx = desc == null ? null : desc.getQueryIndex();
-		if (!(qidx instanceof VectorQueryIndex)) {
-			return false; // QueryIndex非VectorQueryIndex（文本索引或缺失）时向量字段未被Lucene注册
+		GridQueryIndexDescriptor desc = tbl.type().indexes().get(this.getName());
+		if(desc instanceof QueryIndexDescriptorImpl descImpl) {
+			QueryIndex qidx = descImpl.getQueryIndex();
+			if (!(qidx instanceof VectorQueryIndex)) {
+				return false; // QueryIndex非VectorQueryIndex（文本索引或缺失）时向量字段未被Lucene注册
+			}
+			return qidx.getFieldNames().containsAll(keys());
 		}
-		return qidx.getFieldNames().containsAll(keys());
+		return true;
 	}
 
 	@Override
@@ -286,7 +290,7 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 	}
 
 	@Override
-	public void add(Document document, Object position, MongoCollection<Object> collection) {
+	public void checkAdd(Document document, MongoCollection<Object> collection) {
 		// 索引维护由Ignite的store钩子完成（dataMap.put/remove会驱动IgniteH2Indexing.store/remove）
 		// 这里只进行string数据类型转换为float[]
 		for(String key: this.keys()){

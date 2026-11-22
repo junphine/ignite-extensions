@@ -140,19 +140,18 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
     		else if("text".equalsIgnoreCase(indexType)) { // text
                 // 文本索引注册进Ignite的FullTextQueryIndex（GridLuceneIndex）
                 if(collection.textIndex==null) {
-                    collection.textIndex = new IgniteTextIndex(ignite.context(), collection, indexName, keys, sparse);
-
-                }else{
+                    collection.textIndex = new IgniteTextIndex(ignite.context(), collection, indexName, keys, false);
+                }
+                else{
                     collection.textIndex.addTextFields(indexName,keys);
                 }
                 return collection.textIndex;
     		}
             else if("hashed".equalsIgnoreCase(indexType)) { // hashed
                 if(collection.textIndex==null) {
-                    collection.textIndex = new IgniteTextIndex(ignite.context(), collection, indexName, keys, sparse);
-                    collection.textIndex.addHashedFields(indexName,keys);
-
-                }else{
+                    collection.textIndex = new IgniteTextIndex(ignite.context(), collection, indexName, keys, true);
+                }
+                else{
                     collection.textIndex.addHashedFields(indexName,keys);
                 }
                 return collection.textIndex;

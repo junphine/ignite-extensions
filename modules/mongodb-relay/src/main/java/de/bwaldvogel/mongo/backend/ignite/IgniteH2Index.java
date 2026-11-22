@@ -80,7 +80,6 @@ public abstract class IgniteH2Index extends Index<Object> {
 	protected final GridKernalContext ctx;
 	protected final IgniteH2Indexing igniteH2Indexing;
 
-
 	/** 索引定义是否已成功注册进Ignite。 */
 	volatile boolean registered = false;
 
@@ -386,10 +385,10 @@ public abstract class IgniteH2Index extends Index<Object> {
 		QueryTypeDescriptorImpl type = (QueryTypeDescriptorImpl) tbl.type();
 		QueryIndexDescriptorImpl desc = textIndexDescriptor(tbl);
 		Collection<String> existing = desc != null ? desc.fields() : Collections.emptyList();
-		for (String field : keySet()) {
-			if (!existing.contains(field)) {
+		for (IndexKey key : getKeys()) {
+			if (!existing.contains(key.getKey())) {
 				try {
-					type.addFieldToTextIndex(field);
+					type.addFieldToTextIndex(key.getKey(),!key.isAscending());
 				} catch (IgniteCheckedException e) {
 					throw new RuntimeException(e);
 				}
