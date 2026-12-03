@@ -22,7 +22,7 @@ import org.apache.ignite.internal.util.typedef.X;
 import org.jetbrains.annotations.Nullable;
 
 import static org.apache.ignite.cdc.kafka.KafkaToIgniteLoader.KAFKA_PROPERTIES;
-import static org.apache.ignite.internal.IgniteVersionUtils.ACK_VER_STR;
+import static org.apache.ignite.internal.IgniteVersionUtils.VER_STR;
 import static org.apache.ignite.internal.IgniteVersionUtils.COPYRIGHT;
 import static org.apache.ignite.startup.cmdline.CommandLineStartup.isHelp;
 
@@ -45,7 +45,7 @@ public class KafkaToIgniteCommandLineStartup {
      */
     public static void main(String[] args) {
         if (!QUITE) {
-            X.println("Kafka To Ignite Command Line Startup, ver. " + ACK_VER_STR);
+            X.println("Kafka To Ignite Command Line Startup, ver. " + VER_STR);
             X.println(COPYRIGHT);
             X.println();
         }

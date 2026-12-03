@@ -178,8 +178,7 @@ public class KafkaToIgniteMetadataUpdaterTest extends GridCommonAbstractTest {
             null,
             null,
             CU.affinityFields(null),
-            BinaryConfiguration.DFLT_COMPACT_FOOTER,
-            CU::affinityFieldName,
+            BinaryConfiguration.DFLT_COMPACT_FOOTER, BinaryUtils::affinityFieldName,
             log
         ) {
             @Override public boolean registerUserClassName(int typeId, String clsName, boolean failIfUnregistered,

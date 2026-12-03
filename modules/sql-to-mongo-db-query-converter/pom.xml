@@ -46,7 +46,6 @@
     <jdk.version>1.8</jdk.version>
     <slf4j.version>1.7.33</slf4j.version>
     <mongodb.version>4.6.1</mongodb.version>
-    <findbugs.version>3.0.2</findbugs.version>
 
   </properties>
 
@@ -144,13 +143,6 @@
   <dependencies>
 
     <dependency>
-      <groupId>com.google.code.findbugs</groupId>
-      <artifactId>jsr305</artifactId>
-      <version>${findbugs.version}</version>
-      <scope>compile</scope>
-    </dependency>
-
-    <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-lang3</artifactId>
     </dependency>
@@ -237,23 +229,6 @@
             </execution>
           </executions>
         </plugin>
-        <plugin>
-          <groupId>com.github.spotbugs</groupId>
-          <artifactId>spotbugs-maven-plugin</artifactId>
-          <version>4.0.0</version>
-          <executions>
-            <execution>
-              <id>spotbugs</id>
-              <phase>compile</phase>
-              <configuration>
-                <excludeFilterFile>src/test/resources/spotbugs/spotbugs-exclude.xml</excludeFilterFile>
-              </configuration>
-              <goals>
-                <goal>check</goal>
-              </goals>
-            </execution>
-          </executions>
-        </plugin>
       </plugins>
     </pluginManagement>
 
@@ -273,13 +248,6 @@
         <configuration>
          	<skip>true</skip>
          </configuration>
-      </plugin>
-      <plugin>
-        <groupId>com.github.spotbugs</groupId>
-        <artifactId>spotbugs-maven-plugin</artifactId>
-        <configuration>
-         	<skip>true</skip>
-         </configuration>        
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
