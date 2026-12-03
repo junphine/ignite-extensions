@@ -104,18 +104,11 @@
 			<artifactId>jackson-datatype-jsr310</artifactId>
 			<version>${jackson.version}</version>
 		</dependency>
-
 		
 		<dependency>
 			<groupId>com.github.vincentrussell</groupId>
 			<artifactId>sql-to-mongo-db-query-converter</artifactId>
 			<version>1.23-SNAPSHOT</version>		
-		</dependency>
-
-		<dependency>
-			<groupId>org.apache.lucene</groupId>
-			<artifactId>jieba-lucene-plugin</artifactId>
-			<version>9.12.3</version>
 		</dependency>
 		
 		<dependency>

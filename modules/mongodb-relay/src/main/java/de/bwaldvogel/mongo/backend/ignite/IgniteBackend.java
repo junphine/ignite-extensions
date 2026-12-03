@@ -8,8 +8,11 @@ import java.util.stream.Collectors;
 import de.bwaldvogel.mongo.bson.ObjectId;
 import org.apache.ignite.Ignite;
 import org.apache.ignite.Ignition;
+import org.apache.ignite.client.IgniteClient;
 import org.apache.ignite.cluster.ClusterNode;
+import org.apache.ignite.configuration.ClientConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
+import org.apache.ignite.internal.client.thin.TcpIgniteClient;
 import org.apache.ignite.internal.util.IgniteExceptionRegistry;
 import org.apache.ignite.mongo.MongoPluginConfiguration;
 import org.apache.ignite.plugin.PluginConfiguration;
@@ -22,7 +25,7 @@ import de.bwaldvogel.mongo.exception.MongoServerException;
 
 public class IgniteBackend extends AbstractMongoBackend {    
 
-    private final Ignite admin; // admin store
+    private final IgniteRemoteDatabase admin; // admin store
     
     private MongoPluginConfiguration cfg;
     
@@ -39,7 +42,7 @@ public class IgniteBackend extends AbstractMongoBackend {
         mongoCfg.setPort(port);
         cfg.setPluginConfigurations(mongoCfg);
 
-    	Ignite admin = Ignition.getOrStart(cfg);
+        Ignite admin = Ignition.getOrStart(cfg);
         return new IgniteBackend(admin,mongoCfg);
     }
     
@@ -51,7 +54,7 @@ public class IgniteBackend extends AbstractMongoBackend {
     }
 
     public IgniteBackend(Ignite mvStore) {
-        this.admin = mvStore;
+        this.admin = openAdminStore("admin",null);
         var igniteCfg = mvStore.configuration();
 
         if (igniteCfg.getPluginConfigurations() != null) {
@@ -66,22 +69,27 @@ public class IgniteBackend extends AbstractMongoBackend {
     }
 
     public IgniteBackend(Ignite mvStore,MongoPluginConfiguration cfg) {
-        this.admin = mvStore;
+        this.admin = openAdminStore("admin",null);
         this.cfg = cfg;
         setKeepBinary(cfg.isWithBinaryStorage());
     }
 
-    public IgniteBackend(String fileName) {
-        this(openAdminStore(fileName));
+    public IgniteBackend(ClientConfiguration cfg) {
+        this.admin = openAdminStore("admin",cfg);
     }
 
-    private static Ignite openAdminStore(String fileName) {
-        if (fileName == null) {
+    private IgniteRemoteDatabase openAdminStore(String dbName,ClientConfiguration cfg) {
+        if (cfg==null) {
+            cfg = new ClientConfiguration();
+            cfg.setAddresses("127.0.0.1:10801");
+        }
+        if (dbName == null) {
             log.info("opening ignite use default config");
         } else {
-            log.info("opening ignite use config file '{}'", fileName);
+            log.info("opening ignite use config file '{}'", dbName);
         }
-        Ignite admin = Ignition.start(fileName);
+        IgniteClient client = Ignition.startClient(cfg);
+        IgniteRemoteDatabase admin = new IgniteRemoteDatabase(dbName,this,client,this.getCursorRegistry());
         return admin;
     }
 
@@ -97,7 +105,7 @@ public class IgniteBackend extends AbstractMongoBackend {
     		databaseName = IgniteDatabase.DEFAULT_DB_NAME;
     	}
         else if(databaseName.equalsIgnoreCase("admin")){
-            gridName = this.admin.name();
+            return admin;
         }
     	
     	try {

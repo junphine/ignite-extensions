@@ -206,7 +206,6 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
     		.collect(Collectors.toList());
     }
     
-    
 
     @Override
     protected MongoCollection<Object> openOrCreateCollection(String collectionName, CollectionOptions options) {    	
@@ -214,7 +213,7 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
 		if(coll!=null) {
 			return coll;
 		}
-        IgniteBackend backend = (IgniteBackend)this.backend;
+        IgniteBackend backend = this.backend;
         IgniteDatabase database = this;
     	String fullCollectionName = getCacheName(databaseName ,collectionName);
     	if(collectionName.equals(NAMESPACES_COLLECTION_NAME) || collectionName.equals(NAMESPACES_VIEWS_NAME) || collectionName.equals(INDEXES_COLLECTION_NAME)) {
