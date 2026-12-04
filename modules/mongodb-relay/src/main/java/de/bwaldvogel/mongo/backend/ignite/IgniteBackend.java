@@ -1,37 +1,44 @@
 package de.bwaldvogel.mongo.backend.ignite;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import de.bwaldvogel.mongo.bson.ObjectId;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import org.apache.ignite.Ignite;
 import org.apache.ignite.Ignition;
+import org.apache.ignite.client.ClientException;
 import org.apache.ignite.client.IgniteClient;
 import org.apache.ignite.cluster.ClusterNode;
 import org.apache.ignite.configuration.ClientConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
-import org.apache.ignite.internal.client.thin.TcpIgniteClient;
 import org.apache.ignite.internal.util.IgniteExceptionRegistry;
+import org.apache.ignite.internal.util.typedef.internal.U;
 import org.apache.ignite.mongo.MongoPluginConfiguration;
 import org.apache.ignite.plugin.PluginConfiguration;
-
 
 import de.bwaldvogel.mongo.MongoDatabase;
 import de.bwaldvogel.mongo.backend.AbstractMongoBackend;
 import de.bwaldvogel.mongo.bson.Document;
 import de.bwaldvogel.mongo.exception.MongoServerException;
+import org.apache.ignite.spi.discovery.tcp.ipfinder.DiscoveryInfoService;
 
-public class IgniteBackend extends AbstractMongoBackend {    
+public class IgniteBackend extends AbstractMongoBackend {
+    public static final String SYS_DB_NAME = "admin";
+    public static final String DEFAULT_DB_NAME = "default";
 
     private final IgniteRemoteDatabase admin; // admin store
     
     private MongoPluginConfiguration cfg;
     
     private boolean isKeepBinary = true;
-    
-    long oldVersion = System.currentTimeMillis();
+
 
     public static IgniteBackend inMemory(int port) {
         IgniteConfiguration cfg = new IgniteConfiguration();
@@ -42,19 +49,13 @@ public class IgniteBackend extends AbstractMongoBackend {
         mongoCfg.setPort(port);
         cfg.setPluginConfigurations(mongoCfg);
 
-        Ignite admin = Ignition.getOrStart(cfg);
-        return new IgniteBackend(admin,mongoCfg);
-    }
-    
-	public void commit() {      
-        long newVersion = System.currentTimeMillis();
-        log.debug("Committed MVStore (old: {} new: {})", oldVersion, newVersion);
-        admin.snapshot().createSnapshot("ts-"+newVersion);
-        oldVersion = newVersion;
+        Ignite main = Ignition.getOrStart(cfg);
+        return new IgniteBackend(main,mongoCfg);
     }
 
+
     public IgniteBackend(Ignite mvStore) {
-        this.admin = openAdminStore("admin",null);
+        this.admin = openAdminStore(SYS_DB_NAME,clientConfiguration(mvStore));
         var igniteCfg = mvStore.configuration();
 
         if (igniteCfg.getPluginConfigurations() != null) {
@@ -69,42 +70,79 @@ public class IgniteBackend extends AbstractMongoBackend {
     }
 
     public IgniteBackend(Ignite mvStore,MongoPluginConfiguration cfg) {
-        this.admin = openAdminStore("admin",null);
+        this.admin = openAdminStore(SYS_DB_NAME,clientConfiguration(mvStore));
         this.cfg = cfg;
         setKeepBinary(cfg.isWithBinaryStorage());
     }
 
     public IgniteBackend(ClientConfiguration cfg) {
-        this.admin = openAdminStore("admin",cfg);
+        this.admin = openAdminStore(SYS_DB_NAME,cfg);
     }
 
     private IgniteRemoteDatabase openAdminStore(String dbName,ClientConfiguration cfg) {
         if (cfg==null) {
-            cfg = new ClientConfiguration();
-            cfg.setAddresses("127.0.0.1:10801");
+            cfg = clientConfiguration(null);
         }
-        if (dbName == null) {
-            log.info("opening ignite use default config");
-        } else {
-            log.info("opening ignite use config file '{}'", dbName);
+        try {
+            IgniteClient client = Ignition.startClient(cfg);
+            IgniteRemoteDatabase admin = new IgniteRemoteDatabase(dbName, this, client, this.getCursorRegistry());
+
+            return admin;
         }
-        IgniteClient client = Ignition.startClient(cfg);
-        IgniteRemoteDatabase admin = new IgniteRemoteDatabase(dbName,this,client,this.getCursorRegistry());
-        return admin;
+        catch (ClientException e){
+            log.error("Failed to create ignite client: " + cfg, e);
+            return null;
+        }
+    }
+
+    private ClientConfiguration clientConfiguration(Ignite mvStore){
+        ClientConfiguration cfg = new ClientConfiguration();
+        cfg.setAddresses("127.0.0.1:10800");
+        cfg.setClusterDiscoveryEnabled(false);
+        String masterUrl = "http://127.0.0.1:3000";
+        String accountToken = "e8c75c17-da62-4fb0-ab77-dceb941909fc";
+        if(mvStore!=null && mvStore.configuration().getDiscoverySpi() instanceof org.apache.ignite.spi.discovery.tcp.TcpDiscoverySpi tcpSpi){
+            if(tcpSpi.getIpFinder() instanceof org.apache.ignite.spi.discovery.tcp.ipfinder.TcpDiscoveryWebConsoleServerIpFinder ipFinder){
+                masterUrl = ipFinder.getMasterUrl();
+                accountToken = ipFinder.getAccountToken();
+            }
+        }
+
+        try {
+            DiscoveryInfoService discClient = new DiscoveryInfoService(masterUrl,accountToken,60000);
+
+            JsonArray resp = discClient.getClusterProperties(SYS_DB_NAME);
+            for(int i=0;i<resp.size();i++) {
+                JsonObject st = resp.getJsonObject(i);
+                if (st.isEmpty())
+                    continue;
+
+                Integer port = st.getInteger("clientListenerPort");
+                if(port!=null) {
+                    URL url = new URL(masterUrl);
+                    cfg.setAddresses(url.getHost()+":"+port);
+                    break;
+                }
+
+            }
+        } catch (IOException | InterruptedException e) {
+            log.error("Failed to get addresses entry: " + SYS_DB_NAME, e);
+        }
+        return cfg;
     }
 
     @Override
     protected MongoDatabase openOrCreateDatabase(String databaseName) {
     	String gridName = databaseName;
-    	if(databaseName!=null && databaseName.equalsIgnoreCase(IgniteDatabase.DEFAULT_DB_NAME)) {
+    	if(databaseName!=null && databaseName.equalsIgnoreCase(DEFAULT_DB_NAME)) {
     		gridName = null;
-    		databaseName = IgniteDatabase.DEFAULT_DB_NAME;
+    		databaseName = DEFAULT_DB_NAME;
     	}
     	else if(databaseName==null || databaseName.isEmpty()) {
     		gridName = null;
-    		databaseName = IgniteDatabase.DEFAULT_DB_NAME;
+    		databaseName = DEFAULT_DB_NAME;
     	}
-        else if(databaseName.equalsIgnoreCase("admin")){
+        else if(databaseName.equalsIgnoreCase(SYS_DB_NAME)){
             return admin;
         }
     	
@@ -115,11 +153,13 @@ public class IgniteBackend extends AbstractMongoBackend {
     	catch(Exception e) {    		
     		throw new MongoServerException(String.format("Database %s not install!",databaseName),e);
     	}
-    }    
+    }
     
     @Override
     protected Set<String> listDatabaseNames() {
-        return Ignition.allGrids().stream().map(Ignite::name).map(n -> n==null?"default":n).collect(Collectors.toSet());
+        Set<String> instances = Ignition.allGrids().stream().map(Ignite::name).map(n -> n==null?"default":n).collect(Collectors.toSet());
+        instances.addAll(super.listDatabaseNames());
+        return instances;
     }
     
     //@Override
@@ -127,14 +167,15 @@ public class IgniteBackend extends AbstractMongoBackend {
         IgniteExceptionRegistry registry;
     	List<String> hostSet = new ArrayList<>();
     	StringBuilder primary = new StringBuilder("");
-    	for(ClusterNode node: admin.cluster().nodes()) {
+    	for(ClusterNode node: admin.getIgniteClient().cluster().nodes()) {
     		hostSet.addAll(node.addresses());
     		if(node.isLocal()) {
-    			node.addresses().forEach(a->{ if(primary.length()==0) primary.append(a);});
+    			node.addresses().forEach(a->{ if(primary.isEmpty()) primary.append(a);});
     		}
     	}
     	Document response = super.getServerDescription();
-    	ObjectId processId = new ObjectId(admin.cluster().id().toString().replaceAll("-", "").substring(0,24));
+        var firstNode = admin.getIgniteClient().cluster().node();
+    	ObjectId processId = new ObjectId(firstNode.id().toString().replaceAll("-", "").substring(0,24));
     	response.append("topologyVersion", processId);
     	response.append("hosts", hostSet);
     	response.put("primary",primary);
@@ -146,21 +187,20 @@ public class IgniteBackend extends AbstractMongoBackend {
         log.info("closing {}", this);
         
         for (String name : super.listDatabaseNames()) {
-        	IgniteDatabase db = (IgniteDatabase)this.resolveDatabase(name);
-        	db.close();
+            MongoDatabase db = this.resolveDatabase(name);
+            if(db instanceof IgniteDatabase igdb)
+                igdb.close();
+            if(db instanceof IgniteRemoteDatabase igdb)
+                igdb.close();
         }
-    }
-
-    public boolean isInMemory() {
-        return !admin.configuration().getDataStorageConfiguration().getDefaultDataRegionConfiguration().isPersistenceEnabled();
     }
 
     @Override
     public String toString() {
-        if (isInMemory()) {
+        if (admin==null) {
             return getClass().getSimpleName() + "[inMemory]";
         } else {
-            return getClass().getSimpleName() + "[" + admin.name() + "]";
+            return getClass().getSimpleName() + "[" + admin.getIgniteClient().cluster() + "]";
         }
     }
 

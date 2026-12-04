@@ -5,22 +5,14 @@ import de.bwaldvogel.mongo.MongoDatabase;
 import de.bwaldvogel.mongo.backend.*;
 import de.bwaldvogel.mongo.bson.Document;
 import de.bwaldvogel.mongo.oplog.Oplog;
-import org.apache.ignite.DataRegionMetrics;
-import org.apache.ignite.Ignite;
-import org.apache.ignite.IgniteCache;
-import org.apache.ignite.IgniteTransactions;
 import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.cache.CacheAtomicityMode;
 import org.apache.ignite.cache.CacheMode;
 import org.apache.ignite.cache.query.QueryCursor;
 import org.apache.ignite.cache.query.ScanQuery;
 import org.apache.ignite.client.*;
-import org.apache.ignite.configuration.CacheConfiguration;
-import org.apache.ignite.internal.IgniteEx;
-import org.apache.ignite.transactions.Transaction;
 
 import javax.cache.Cache;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,66 +81,33 @@ public class IgniteRemoteDatabase extends AbstractMongoDatabase<Object> {
     
     @Override
     protected Index<Object> openOrCreateUniqueIndex(String collectionName,String indexName, List<IndexKey> keys, boolean sparse) {    	
-    	if (keys.size()==1 && keys.get(0).getKey().equalsIgnoreCase(ID_FIELD)) {    		
-    		IgniteBinaryCollection collection = (IgniteBinaryCollection)resolveCollection(collectionName,true);
-    		PrimaryKeyIndex<Object> index = new PrimaryKeyIndex<Object>(indexName,collection.dataMap,keys,false);
+    	if (keys.size()==1 && keys.get(0).getKey().equalsIgnoreCase(ID_FIELD)) {
+            IgniteRemoteCollection collection = (IgniteRemoteCollection)resolveCollection(collectionName,true);
+            RemotePrimaryKeyIndex<Object> index = new RemotePrimaryKeyIndex<Object>(indexName,collection.dataMap,keys,false);
         	collection.addIndex(index);
         	return null;
     	}
     	if(keys.size()>0) {
-    		IgniteEx ignite = (IgniteEx)mvStore;
-    		IgniteBinaryCollection collection = (IgniteBinaryCollection)resolveCollection(collectionName,true);    		
-    		return new IgniteUniqueIndex(ignite.context(), collection, indexName, keys, sparse);
+
+            IgniteRemoteCollection collection = (IgniteRemoteCollection)resolveCollection(collectionName,true);
+    		//-return new IgniteUniqueIndex(ignite.context(), collection, indexName, keys, sparse);
     	}
     	return null;
     }
     
     @Override
     protected Index<Object> openOrCreateSecondaryIndex(String collectionName, String indexName, List<IndexKey> keys, boolean sparse) {
-    	IgniteBinaryCollection collection = (IgniteBinaryCollection)resolveCollection(collectionName,true);
-        IgniteEx ignite = (IgniteEx)mvStore;
+    	IgniteRemoteCollection collection = (IgniteRemoteCollection)resolveCollection(collectionName,true);
+        IgniteClient ignite = (IgniteClient)mvStore;
     	if(keys.size()>0 && keys.get(0).isText() ) {
             Document options = keys.get(0).textOptions();
     		String indexType = options.getString("type");
 
-    		if("knnVector".equalsIgnoreCase(indexType) || "HNSW".equalsIgnoreCase(indexType) || "annVector".equalsIgnoreCase(indexType)) { // knnVector
-                // 向量索引注册进Ignite的VectorQueryIndex，与MongoDB共用同一份索引数据
-                String similarity = options.getOrDefault("similarity", "cosine").toString();
-                if(similarity.equals("euclidean ")) {
-                    return new IgniteVectorIndex(ignite.context(),collection,indexName,keys,sparse);
-                }
-                return new IgniteKnnVectorIndex(ignite.context(),collection,indexName,keys,sparse);
-    		}
-            else if("vector".equalsIgnoreCase(indexType)) { // knnVector
-                // 使用KB_TREE or BALL_TREE
-                return new IgniteVectorIndex(ignite.context(),collection,indexName,keys,sparse);
-            }
-    		else if("text".equalsIgnoreCase(indexType)) { // text
-                // 文本索引注册进Ignite的FullTextQueryIndex（GridLuceneIndex）
-                if(collection.textIndex==null) {
-                    collection.textIndex = new IgniteTextIndex(ignite.context(), collection, indexName, keys, false);
-                }
-                else{
-                    collection.textIndex.addTextFields(indexName,keys);
-                }
-                return collection.textIndex;
-    		}
-            else if("hashed".equalsIgnoreCase(indexType)) { // hashed
-                if(collection.textIndex==null) {
-                    collection.textIndex = new IgniteTextIndex(ignite.context(), collection, indexName, keys, true);
-                }
-                else{
-                    collection.textIndex.addHashedFields(indexName,keys);
-                }
-                return collection.textIndex;
-            }
-            else{
-                throw new IllegalArgumentException("IndexType "+ indexType+" is not support!");
-            }
+
     	}
     	else if(!keys.isEmpty()) {
             // 普通索引注册进Ignite的SORTED索引（H2 B+Tree）
-            return new IgniteSortedIndex(ignite.context(),collection,indexName,keys,sparse);
+            //-return new IgniteSortedIndex(ignite.context(),collection,indexName,keys,sparse);
     	}
     	return null;
      }
@@ -171,8 +130,8 @@ public class IgniteRemoteDatabase extends AbstractMongoDatabase<Object> {
     
     void close() {
     	for( MongoCollection<Object> coll: collections.values()) {
-			if(coll instanceof IgniteBinaryCollection) {
-				IgniteBinaryCollection collection = (IgniteBinaryCollection) coll;
+			if(coll instanceof IgniteRemoteCollection) {
+                IgniteRemoteCollection collection = (IgniteRemoteCollection) coll;
 				collection.close();
 			}					
 		}

@@ -25,9 +25,7 @@ import org.apache.ignite.cache.query.QueryCursor;
 import org.apache.ignite.cache.query.ScanQuery;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.internal.IgniteEx;
-import org.apache.ignite.ml.math.distances.EuclideanDistance;
 import org.apache.ignite.transactions.Transaction;
-
 import de.bwaldvogel.mongo.MongoCollection;
 import de.bwaldvogel.mongo.MongoDatabase;
 import de.bwaldvogel.mongo.backend.AbstractMongoDatabase;
@@ -44,8 +42,7 @@ import de.bwaldvogel.mongo.oplog.Oplog;
 
 
 public class IgniteDatabase extends AbstractMongoDatabase<Object> {
-	public static final String DEFAULT_DB_NAME = "default";
-	public static final String SYS_DB_NAME = "admin";
+
 	public static final String INDEX_DB_PREFIX = "INDEXES.";
 	private static Map<UUID,Transaction> transactionsMap = new ConcurrentHashMap<>();
     private Ignite mvStore;
@@ -54,7 +51,7 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
     final boolean isGlobal;
     
     public static String getCacheName(String databaseName,String collectionName) {
-    	if(databaseName.equalsIgnoreCase(DEFAULT_DB_NAME)) {
+    	if(databaseName.equalsIgnoreCase(IgniteBackend.DEFAULT_DB_NAME)) {
     		return collectionName;
     	}
     	else {
@@ -217,7 +214,7 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
         IgniteDatabase database = this;
     	String fullCollectionName = getCacheName(databaseName ,collectionName);
     	if(collectionName.equals(NAMESPACES_COLLECTION_NAME) || collectionName.equals(NAMESPACES_VIEWS_NAME) || collectionName.equals(INDEXES_COLLECTION_NAME)) {
-    		if(!databaseName.equals("admin")) {
+    		if(!databaseName.equals(IgniteBackend.SYS_DB_NAME)) {
     			database = ((IgniteDatabase)backend.adminDatabase());
     			MongoCollection<Object> systemColl = database.resolveCollection(collectionName, false);
     			if(systemColl==null) {

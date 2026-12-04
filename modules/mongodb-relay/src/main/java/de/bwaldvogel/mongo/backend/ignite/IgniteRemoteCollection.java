@@ -1,7 +1,5 @@
 package de.bwaldvogel.mongo.backend.ignite;
 
-import com.github.vincentrussell.query.mongodb.sql.converter.ParseException;
-import com.github.vincentrussell.query.mongodb.sql.converter.QueryConverter;
 import de.bwaldvogel.mongo.backend.*;
 import de.bwaldvogel.mongo.backend.ignite.util.BinaryObjectMatch;
 import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
@@ -11,7 +9,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.IgniteException;
 import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.binary.BinaryObjectException;
-import org.apache.ignite.cache.CachePeekMode;
 import org.apache.ignite.cache.QueryEntity;
 import org.apache.ignite.cache.query.FieldsQueryCursor;
 import org.apache.ignite.cache.query.QueryCursor;
@@ -19,18 +16,11 @@ import org.apache.ignite.cache.query.ScanQuery;
 import org.apache.ignite.cache.query.SqlFieldsQuery;
 import org.apache.ignite.client.ClientCache;
 import org.apache.ignite.client.ClientCacheConfiguration;
-import org.apache.ignite.internal.GridKernalContext;
-import org.apache.ignite.internal.IgniteEx;
 import org.apache.ignite.internal.processors.query.QueryUtils;
-import org.apache.ignite.internal.processors.query.h2.IgniteH2Indexing;
-import org.apache.ignite.internal.processors.query.schema.management.TableDescriptor;
 import org.apache.ignite.internal.util.typedef.T2;
 import org.apache.ignite.lang.IgniteBiPredicate;
 import org.apache.ignite.predicate.FieldEqualsMatch;
-
 import javax.cache.Cache.Entry;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.util.*;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -44,7 +34,6 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 	private String tableName;
 	private String typeName;
 	private boolean readOnly = false;
-	IgniteTextIndex textIndex; // 一个collection只有一个textIndex
 
     public IgniteRemoteCollection(IgniteRemoteDatabase database, String collectionName, CollectionOptions options,
                                   CursorRegistry cursorRegistry, ClientCache<Object, BinaryObject> dataMap) {
@@ -54,7 +43,7 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
         if(collectionName.startsWith("igfs-internal-")) { // igfs
         	this.readOnly = true;
         }
-        if(collectionName.startsWith(IgniteDatabase.INDEX_DB_PREFIX)) { // INDEX
+        if(collectionName.startsWith(IgniteRemoteDatabase.INDEX_DB_PREFIX)) { // INDEX
         	this.readOnly = true;
         }
     }
@@ -72,17 +61,12 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 	@Override
 	public void dropIndex(String indexName){
 		try {
-			if(textIndex!=null) {
-				textIndex.drop(indexName);
-			}
 			super.dropIndex(indexName);
 		}
 		catch (IndexNotFoundException e){
 			// ignore
 		}
 	}
-   
-
 
     @Override
     protected void updateDataSize(int sizeDelta) {
@@ -95,7 +79,7 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 
     @Override
     protected int getDataSize() {
-		return (int)dataMap.sizeLong(CachePeekMode.PRIMARY);
+		return dataMap.size();
     }
 
 
@@ -119,10 +103,10 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
         
     	String typeName = this.getTypeName();
     	
-    	IgniteDatabase database = (IgniteDatabase)this.getDatabase();
+    	IgniteRemoteDatabase database = (IgniteRemoteDatabase)this.getDatabase();
     	try {
     		key = toBinaryKey(key);
-    		BinaryObject obj = documentToBinaryObject(database.getIgnite().binary(),typeName,document,idField);
+    		BinaryObject obj = documentToBinaryObject(database.getIgniteClient().binary(),typeName,document,idField);
     		boolean rv = dataMap.putIfAbsent(key, obj);
             if(!rv) {
             	throw new DuplicateKeyError(this.getCollectionName(),"Document with key '" + key + "' already existed");
@@ -142,7 +126,7 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
     @Override
     public int count() {
     	if(this.getCollectionName().equals("system.namespaces")) {
-    		IgniteDatabase database = (IgniteDatabase)this.getDatabase();
+    		IgniteRemoteDatabase database = (IgniteRemoteDatabase)this.getDatabase();
     		return ((List)database.listCollectionNamespaces()).size();
     	}
         return dataMap.size();
@@ -314,7 +298,7 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 	}
     
     protected CloseableIterator<Document> matchDocuments(Document query, Document orderBy, int numberToSkip, int numberToReturn) {       
-        boolean isSysDB = this.getDatabaseName().equals(IgniteDatabase.SYS_DB_NAME);
+        boolean isSysDB = this.getDatabaseName().equals(IgniteBackend.SYS_DB_NAME);
 		final String idField = this.options.getIdField();
         if(query.containsKey("$sql")) {
         	Object sqlQuery = query.get("$sql");
@@ -359,32 +343,8 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 	    		return TransformerUtil.mapListField(cursor,idField);
        	 	}
         	else {
-				try {
-					QueryConverter queryConverter = new QueryConverter.Builder()
-							.sqlString(sqlQ.getSql())
-							.aggregationBatchSize(sqlQ.getPageSize())
-							.aggregationAllowDiskUse(false)
-							.build();
-					
-					if(true) {
-						ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-				        queryConverter.write(byteArrayOutputStream);
-				        this.log.info(byteArrayOutputStream.toString("UTF-8"));
-					}					
-					
-					SQLQueryRunner runner = new SQLQueryRunner(queryConverter);
-					if(queryConverter.getMongoQuery().getCollection().toLowerCase().startsWith("information_schema.")) {
-						return runner.run((IgniteDatabase)IgniteBackend.instance.adminDatabase());
-			        }
-					return runner.run((IgniteDatabase)this.getDatabase());
-					
-				} catch (ParseException e) {
-					throw new FailedToParseException(e.getMessage());					
-				} catch (IOException e) {
-					throw new IllegalOperationException(e.getMessage());	
-				}
-        		
-        	}
+				throw new IllegalOperationException("query:"+sqlQuery);
+			}
         }
         else {
 	        IgniteBiPredicate<Object, Object> filter = null;
@@ -412,8 +372,9 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
     	if(readOnly) {
     		throw new IllegalOperationException("This collection is read only!");
     	}
-    	if(!this.getCollectionName().startsWith("system.")) {    		
-    		// todo@byron
+    	if(!this.getCollectionName().startsWith("system.")) {
+			IgniteRemoteDatabase database = (IgniteRemoteDatabase)this.getDatabase();
+			database.getIgniteClient().destroyCache(this.getCollectionName());
     	}
     }
     
@@ -431,8 +392,8 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 		final String idField = this.options.getIdField();
     	String typeName =  this.getTypeName();
     	
-    	IgniteDatabase database = (IgniteDatabase)this.getDatabase();
-    	BinaryObject obj = documentToBinaryObject(database.getIgnite().binary(),typeName,document,idField);
+    	IgniteRemoteDatabase database = (IgniteRemoteDatabase)this.getDatabase();
+    	BinaryObject obj = documentToBinaryObject(database.getIgniteClient().binary(),typeName,document,idField);
         
         dataMap.put(toBinaryKey(key), obj);
     }
@@ -499,27 +460,6 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 			tableName = entity.getTableName();
 		}
 
-		if(tableName==null) {
-			IgniteDatabase db = (IgniteDatabase) this.getDatabase();
-			GridKernalContext ctx = ((IgniteEx) db.getIgnite()).context();
-			IgniteH2Indexing igniteH2Indexing = (IgniteH2Indexing) ctx.query().getIndexing();
-			if (igniteH2Indexing != null) {
-				Collection<TableDescriptor> tables = igniteH2Indexing.schemaManager().tablesForCache(cacheName);
-				for (TableDescriptor table : tables) {
-					if (table.type().textIndex() != null) {
-						schema = table.type().schemaName();
-						tableName = table.type().tableName();
-						typeName = table.type().name();
-						break;
-					}
-					if (tableName == null) {
-						schema = table.type().schemaName();
-						tableName = table.type().tableName();
-						typeName = table.type().name();
-					}
-				}
-			}
-		}
     	// SQL_{SCHEMA_NAME}_{TABLE_NAME}
 		String patten = "SQL_"+schema+"_";
 		if(tableName==null && cacheName.startsWith(patten)) {

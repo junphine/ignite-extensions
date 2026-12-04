@@ -52,7 +52,6 @@ import de.bwaldvogel.mongo.backend.ignite.util.BinaryObjectMatch;
 import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
 import de.bwaldvogel.mongo.bson.Document;
 
-
 import static de.bwaldvogel.mongo.backend.ignite.util.DocumentUtil.*;
 
 public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
@@ -359,7 +358,7 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 	}
     
     protected CloseableIterator<Document> matchDocuments(Document query, Document orderBy, int numberToSkip, int numberToReturn) {       
-        boolean isSysDB = this.getDatabaseName().equals(IgniteDatabase.SYS_DB_NAME);
+        boolean isSysDB = this.getDatabaseName().equals(IgniteBackend.SYS_DB_NAME);
 		final String idField = this.options.getIdField();
         if(query.containsKey("$sql")) {
         	Object sqlQuery = query.get("$sql");
@@ -414,7 +413,6 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 					if(true) {
 						ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
 				        queryConverter.write(byteArrayOutputStream);
-				        this.log.info(byteArrayOutputStream.toString("UTF-8"));
 					}					
 					
 					SQLQueryRunner runner = new SQLQueryRunner(queryConverter);
@@ -484,18 +482,18 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 
 
     @Override
-    protected Stream<DocumentWithPosition<Object>> streamAllDocumentsWithPosition() {
-    	// Get the data streamer reference and stream data.
-    	 ScanQuery<Object, BinaryObject> scan = new ScanQuery<>();
-    	 QueryCursor<Cache.Entry<Object, BinaryObject>>  cursor = dataMap.query(scan);
+	protected Stream<DocumentWithPosition<Object>> streamAllDocumentsWithPosition() {
+		// Get the data streamer reference and stream data.
+		ScanQuery<Object, BinaryObject> scan = new ScanQuery<>();
+		QueryCursor<Cache.Entry<Object, BinaryObject>> cursor = dataMap.query(scan);
 		final String idField = this.options.getIdField();
-    	 return StreamSupport.stream(cursor.spliterator(),false).map(
-				 entry ->
-						 new DocumentWithPosition<>(
-								 objectToDocument(entry.getKey(),entry.getValue(),idField), entry.getKey()
-						 )
-		 );
-    }
+		return StreamSupport.stream(cursor.spliterator(), false).map(
+				entry ->
+						new DocumentWithPosition<>(
+								objectToDocument(entry.getKey(), entry.getValue(), idField), entry.getKey()
+						)
+		);
+	}
 
 	QueryEntity getQueryEntity(){
 		QueryEntity foundEntity = null;
