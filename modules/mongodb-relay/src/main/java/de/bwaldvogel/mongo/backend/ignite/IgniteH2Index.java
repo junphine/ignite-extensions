@@ -171,10 +171,13 @@ public abstract class IgniteH2Index extends Index<Object> {
 		QueryEntity entity = this.collection.getQueryEntity();
 		if (entity == null) {
 			entity = new QueryEntity();
+			entity.setValueType(typeName());
+			entity.setTableName(tableName());
 		}
-		entity.setValueType(typeName());
-		entity.setTableName(tableName());
-		entity.setFields(buildFields(allKnownFields()));
+
+		LinkedHashMap<String, String> fields = entity.getFields();;
+		fields.putAll(buildFields());
+
 		Set<QueryIndex> indexs = new HashSet<>(entity.getIndexes());
 		indexs.add(buildQueryIndex());
 		entity.setIndexes(indexs);
@@ -197,7 +200,8 @@ public abstract class IgniteH2Index extends Index<Object> {
 				log.debug("Field '" + key.getKey() + "' of mongo index '" + collection.getCollectionName()
 						+ "' is the cache key itself and will not be declared as an Ignite column");
 			} else if (isRegistrableField(key.getKey())) {
-				fields.add(key);
+				if(!fields.contains(key))
+					fields.add(key);
 			} else {
 				log.warn("Field '" + key.getKey() + "' of mongo index '" + collection.getCollectionName()
 						+ "' is deeper than the second level and will not be indexed in Ignite");
@@ -221,15 +225,44 @@ public abstract class IgniteH2Index extends Index<Object> {
 	}
 
 	/** 本索引字段 + 集合中已知的其它索引的字段（用于首次注册时一次性声明列）。 */
-	protected Set<String> allKnownFields() {
-		Set<String> fields = new LinkedHashSet<>(keySet());
+	protected Set<IndexKey> allKnownFields() {
+		Set<IndexKey> fields = new LinkedHashSet<>(getKeys());
 		for (Index<Object> idx : collection.getIndexes()) {
 			if (idx instanceof IgniteH2Index && idx != this) {
-				fields.addAll(idx.keySet());
+				fields.addAll(idx.getKeys());
 			}
 		}
 		return fields;
 	}
+
+	/** 判断某个index key是否属于指定的textOptions type。 */
+	protected boolean isKeyOfType(IndexKey field, String... types) {
+		String type = field.getType();
+		for (String t : types) {
+			if (t.equalsIgnoreCase(type)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * 解析字段在QueryEntity中声明的Java类型。
+	 * <p>
+	 * 对现有文档采样（{@code documentToBinaryObject} 会按首个文档写入时的Binary元数据归一化数值类型，
+	 * 因此同名字段的类型是稳定的）；采样失败或类型混杂时退化为 {@code java.lang.Object}
+	 * （JAVA_OBJECT列，写入安全但不支持SQL查询）。
+	 */
+	protected Class<?> resolveFieldClass(IndexKey field) {
+		if (isKeyOfType(field, TYPE_TEXT)) {
+			return String.class; // 文本字段只经由Lucene检索，列类型仅用于兼容
+		}
+		if (isKeyOfType(field, TYPE_VECTOR)) {
+			return float[].class; // 向量字段只经由Lucene检索
+		}
+		return sampleFieldClass(field.getKey());
+	}
+
 
 	/** 判断某个index key是否属于指定的textOptions type。 */
 	protected boolean isKeyOfType(String field, String... types) {
@@ -266,6 +299,7 @@ public abstract class IgniteH2Index extends Index<Object> {
 		}
 		return sampleFieldClass(field);
 	}
+
 
 	private Class<?> sampleFieldClass(String field) {
 		Set<Class<?>> classes = new LinkedHashSet<>();
@@ -311,10 +345,10 @@ public abstract class IgniteH2Index extends Index<Object> {
 	}
 
 	/** QueryEntity的fields映射：字段名 → Java类名。 */
-	protected LinkedHashMap<String, String> buildFields(Collection<String> fields) {
+	protected LinkedHashMap<String, String> buildFields() {
 		LinkedHashMap<String, String> res = new LinkedHashMap<>();
-		for (String field : fields) {
-			res.put(field, resolveFieldClass(field).getName());
+		for (IndexKey field : getKeys()) {
+			res.put(field.getKey(), resolveFieldClass(field).getName());
 		}
 		return res;
 	}
@@ -357,8 +391,7 @@ public abstract class IgniteH2Index extends Index<Object> {
 			if (tbl.type().fields().containsKey(field)) {
 				continue;
 			}
-			cols.add(new QueryField(field,
-					resolveFieldClass(field).getName(), true));
+			cols.add(new QueryField(field, resolveFieldClass(field).getName(), true));
 		}
 		if (!cols.isEmpty()) {
 			ctx.query().dynamicColumnAdd(collection.getCollectionName(), schemaName(), tableName(), cols, true, false)

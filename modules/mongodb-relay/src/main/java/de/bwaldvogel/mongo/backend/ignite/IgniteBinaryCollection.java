@@ -603,8 +603,8 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 			cursor.close();
     	}
 		if(typeName==null) {
-			// CacheName + UUID
-			typeName = this.getCollectionName().toUpperCase() + "_" + UUID.randomUUID().toString().replace("-", "_");
+			// CacheName
+			typeName = this.getCollectionName().toUpperCase();
 		}
     	return typeName;
     }

@@ -55,7 +55,6 @@ public class IgniteBackend extends AbstractMongoBackend {
 
 
     public IgniteBackend(Ignite mvStore) {
-        this.admin = openAdminStore(SYS_DB_NAME,clientConfiguration(mvStore));
         var igniteCfg = mvStore.configuration();
 
         if (igniteCfg.getPluginConfigurations() != null) {
@@ -67,16 +66,21 @@ public class IgniteBackend extends AbstractMongoBackend {
                 }
             }
         }
+        if(cfg==null){
+            cfg = new MongoPluginConfiguration();
+        }
+        this.admin = openAdminStore(SYS_DB_NAME,clientConfiguration(mvStore));
     }
 
     public IgniteBackend(Ignite mvStore,MongoPluginConfiguration cfg) {
-        this.admin = openAdminStore(SYS_DB_NAME,clientConfiguration(mvStore));
         this.cfg = cfg;
         setKeepBinary(cfg.isWithBinaryStorage());
+        this.admin = openAdminStore(SYS_DB_NAME,clientConfiguration(mvStore));
     }
 
-    public IgniteBackend(ClientConfiguration cfg) {
-        this.admin = openAdminStore(SYS_DB_NAME,cfg);
+    public IgniteBackend(ClientConfiguration clientCfg,MongoPluginConfiguration cfg) {
+        this.cfg = cfg;
+        this.admin = openAdminStore(SYS_DB_NAME,clientCfg);
     }
 
     private IgniteRemoteDatabase openAdminStore(String dbName,ClientConfiguration cfg) {

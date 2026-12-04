@@ -94,10 +94,10 @@ public class SimpleTest {
         collection.insertOne(json("_id: 4, description: 'def'"));
         collection.insertOne(json("_id: 5, text: 'def'"));
 
-        assertMongoWriteException(() -> collection.insertOne(json("_id: 6, text: null")),
+        assertMongoWriteException(() -> collection.insertOne(json("_id: 1, text: null")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: text_1 dup key: { text: null }");
 
-        assertMongoWriteException(() -> collection.insertOne(json("_id: 7, text: 'abc def 标题'")),
+        assertMongoWriteException(() -> collection.insertOne(json("_id: 1, text: 'abc def 标题'")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: text_1 dup key: { text: \"abc\" }");
 
         
@@ -105,18 +105,26 @@ public class SimpleTest {
 
         collection.updateOne(json("_id: 2"), new Document("$set", json("text: null")));
         collection.updateOne(json("_id: 1"), new Document("$set", json("text: 'def'")));
-        
-        
 
-        FindIterable<Document>  ret = collection.find(json("$text: {$search: 'def'}"));
+        System.out.println("all docs:");
+        FindIterable<Document>  ret = collection.find(json(""));
         MongoCursor<Document> it = ret.cursor();
+        while(it.hasNext()) {
+            Document doc = it.next();
+            System.out.println(doc);
+        }
+
+        System.out.println("all def docs:");
+        ret = collection.find(json("$text: {$search: 'def'}"));
+        it = ret.cursor();
         while(it.hasNext()) {
         	Document doc = it.next();
         	System.out.println(doc);
         }
 
-        collection.dropIndex(json("name: 'description_hashed'"));
-        
+        collection.dropIndex(json("description: 'hashed'"));
+
+        System.out.println("all 标题 docs:");
         collection.updateOne(json("_id: 2"), new Document("$set", json("text: 'def', title:'这个 是 标题'")));
         ret = collection.find(json("title: {$text: '标题'}"));
         it = ret.cursor();

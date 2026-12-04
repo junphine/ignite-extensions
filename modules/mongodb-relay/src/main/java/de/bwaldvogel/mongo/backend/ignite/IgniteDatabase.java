@@ -36,7 +36,6 @@ import de.bwaldvogel.mongo.backend.Index;
 import de.bwaldvogel.mongo.backend.IndexKey;
 import de.bwaldvogel.mongo.backend.KeyValue;
 import de.bwaldvogel.mongo.bson.Document;
-import de.bwaldvogel.mongo.exception.MongoServerException;
 import de.bwaldvogel.mongo.oplog.Oplog;
 
 
@@ -215,10 +214,10 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
     	String fullCollectionName = getCacheName(databaseName ,collectionName);
     	if(collectionName.equals(NAMESPACES_COLLECTION_NAME) || collectionName.equals(NAMESPACES_VIEWS_NAME) || collectionName.equals(INDEXES_COLLECTION_NAME)) {
     		if(!databaseName.equals(IgniteBackend.SYS_DB_NAME)) {
-    			database = ((IgniteDatabase)backend.adminDatabase());
-    			MongoCollection<Object> systemColl = database.resolveCollection(collectionName, false);
+                IgniteRemoteDatabase adminDatabase = (IgniteRemoteDatabase)backend.adminDatabase();
+    			MongoCollection<Object> systemColl = adminDatabase.resolveCollection(collectionName, false);
     			if(systemColl==null) {
-    				systemColl = database.openOrCreateCollection(collectionName,options);
+    				systemColl = adminDatabase.openOrCreateCollection(collectionName,options);
     			}
     			return systemColl;
     		}

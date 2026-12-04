@@ -111,11 +111,6 @@ public class MongoServerPluginProvider implements PluginProvider<MongoPluginConf
          
          if(cfg!=null) {
          	databaseName = igniteCfg.getIgniteInstanceName();
-         	if(backend==null) {
-	         	backend = new IgniteBackend(ctx.grid(),cfg);
-         	}
-         	this.mongoPlugin.backend = backend;
-         	this.mongoPlugin.databaseName =	databaseName;
          	counter++;
          }
          	
@@ -148,29 +143,37 @@ public class MongoServerPluginProvider implements PluginProvider<MongoPluginConf
     	
     }
 
-    /** {@inheritDoc} */
-    @Override public void onIgniteStart() {
-    	// start mongodb singerton when admin grid start
-    	if(cfg!=null && mongoServer==null) {    		      
- 	       try {
- 	    	   synchronized(MongoServerPluginProvider.class) {
- 	    		  if(mongoServer==null) {
-			    	   	mongoServer = new MongoServer(backend);
-			    	   	IgniteEx ignite = (IgniteEx) Ignition.ignite(databaseName);
-			    	   	ExecutorService workerPool = ignite.context().pools().getRestExecutorService();
-						if (workerPool == null) {
-							workerPool = ignite.context().pools().getServiceExecutorService();
-						}
-						InetSocketAddress addr = new InetSocketAddress(cfg.getHost(), cfg.getPort());
-						mongoServer.bind(addr,1, ignite.context().config().getQueryThreadPoolSize(), workerPool);
-						log.info("mongoServer","listern on "+cfg.getHost()+":"+cfg.getPort());
- 	    		  }
- 	    	   }
- 	    	   
- 	       }catch(Exception e) {
- 	    	   log.error("mongoServer bind fail.",e);
- 	       }
-     	}
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void onIgniteStart() {
+        // start mongodb singerton when admin grid start
+        if (cfg != null && mongoServer == null) {
+            try {
+                synchronized (MongoServerPluginProvider.class) {
+                    if (mongoServer == null) {
+                        IgniteEx ignite = (IgniteEx) Ignition.ignite(databaseName);
+                        backend = new IgniteBackend(ignite, cfg);
+                        this.mongoPlugin.backend = backend;
+                        this.mongoPlugin.databaseName = databaseName;
+
+                        mongoServer = new MongoServer(backend);
+
+                        ExecutorService workerPool = ignite.context().pools().getRestExecutorService();
+                        if (workerPool == null) {
+                            workerPool = ignite.context().pools().getServiceExecutorService();
+                        }
+                        InetSocketAddress addr = new InetSocketAddress(cfg.getHost(), cfg.getPort());
+                        mongoServer.bind(addr, 1, ignite.context().config().getQueryThreadPoolSize(), workerPool);
+                        log.info("mongoServer", "listern on " + cfg.getHost() + ":" + cfg.getPort());
+                    }
+                }
+
+            } catch (Exception e) {
+                log.error("mongoServer bind fail.", e);
+            }
+        }
     }
 
     /** {@inheritDoc} */

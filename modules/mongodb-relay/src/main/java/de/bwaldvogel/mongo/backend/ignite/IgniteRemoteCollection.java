@@ -1,7 +1,6 @@
 package de.bwaldvogel.mongo.backend.ignite;
 
 import de.bwaldvogel.mongo.backend.*;
-import de.bwaldvogel.mongo.backend.ignite.util.BinaryObjectMatch;
 import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
 import de.bwaldvogel.mongo.bson.Document;
 import de.bwaldvogel.mongo.exception.*;
@@ -109,7 +108,7 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
     		BinaryObject obj = documentToBinaryObject(database.getIgniteClient().binary(),typeName,document,idField);
     		boolean rv = dataMap.putIfAbsent(key, obj);
             if(!rv) {
-            	throw new DuplicateKeyError(this.getCollectionName(),"Document with key '" + key + "' already existed");
+            	//throw new DuplicateKeyError(this.getCollectionName(),"Document with key '" + key + "' already existed");
             }
             //Assert.isNull(previous, () -> "Document with key '" + key + "' already existed in " + this + ": " + previous);
             return key;
@@ -354,9 +353,6 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 		        	filter = new FieldEqualsMatch("ns",ns);
 	        	}
 	        }
-	        else {
-	        	filter = new BinaryObjectMatch(query,idField);
-	        }
 	        
 	        ScanQuery<Object, Object> scan = new ScanQuery<>(query.isEmpty() ? null : filter);
 		 
@@ -498,8 +494,8 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
 			cursor.close();
     	}
 		if(typeName==null) {
-			// CacheName + UUID
-			typeName = this.getCollectionName().toUpperCase() + "_" + UUID.randomUUID().toString().replace("-", "_");
+			// CacheName
+			typeName = this.getCollectionName().toUpperCase();
 		}
     	return typeName;
     }

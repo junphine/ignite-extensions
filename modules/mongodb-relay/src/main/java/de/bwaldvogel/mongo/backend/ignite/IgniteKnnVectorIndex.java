@@ -140,6 +140,7 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 
 		QueryTypeDescriptorImpl type = (QueryTypeDescriptorImpl) tbl.type();
 		QueryIndexDescriptorImpl desc = new QueryIndexDescriptorImpl(type,getName(), QueryIndexType.VECTOR, dimensions);
+		addColumns(keys());
 		desc.setQueryIndex(buildQueryIndex());
 		type.addIndex(desc);
 
@@ -291,6 +292,7 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 
 	@Override
 	public void checkAdd(Document document, MongoCollection<Object> collection) {
+		super.checkAdd(document,collection);
 		// 索引维护由Ignite的store钩子完成（dataMap.put/remove会驱动IgniteH2Indexing.store/remove）
 		// 这里只进行string数据类型转换为float[]
 		for(String key: this.keys()){
@@ -298,6 +300,18 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 			if(value!=null){
 				float[] vectorVal = computeValueEmbedding(value,modelUrl,dimensions);
 				document.put(key,vectorVal);
+			}
+		}
+	}
+
+	@Override
+	public void checkUpdate(Document oldDocument, Document newDocument, MongoCollection<Object> collection){
+		// 这里只进行string数据类型转换为float[]
+		for(String key: this.keys()){
+			Object value = newDocument.get(key);
+			if(value!=null){
+				float[] vectorVal = computeValueEmbedding(value,modelUrl,dimensions);
+				newDocument.put(key,vectorVal);
 			}
 		}
 	}

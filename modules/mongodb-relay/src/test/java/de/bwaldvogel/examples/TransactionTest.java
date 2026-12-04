@@ -51,7 +51,7 @@ public class TransactionTest {
     @BeforeEach
     public void setUp() {    	
 
-        String connectionString = "mongodb://127.0.0.1:2701/graph?ssl=false";
+        String connectionString = "mongodb://127.0.0.1:27017/graph?ssl=false";
 
         client = MongoClients.create(connectionString);
         
