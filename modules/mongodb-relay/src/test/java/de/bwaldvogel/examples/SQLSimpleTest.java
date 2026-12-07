@@ -44,8 +44,10 @@ public class SQLSimpleTest {
     	if(server!=null) {
     		return ;
     	}
-        IgniteBackend memery = IgniteBackend.inMemory(50002);
+        IgniteBackend backend = IgniteBackend.inMemory(50002);
         server = MongoServerPluginProvider.mongoServer;
+        if(server==null)
+            server = new MongoServer(backend);
 
         //server.bind("0.0.0.1",memery.getCfg().getPort());
 

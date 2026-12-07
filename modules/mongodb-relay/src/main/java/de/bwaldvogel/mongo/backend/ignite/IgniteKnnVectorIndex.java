@@ -327,19 +327,24 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 			if (k <= 0) {
 				k = DEFAULT_K;
 			}
+
+			Document defaultMeta = new Document("vectorSearchScore", 1.0);
 			HybridTextQuery<Object, Object> qry = new HybridTextQuery<>(typeName(), "", field, vector, k);
 			QueryCursor<javax.cache.Cache.Entry<Object, Object>> cursor = null;
 			try {
 				cursor = collection.dataMap.query(qry);
 				for (javax.cache.Cache.Entry<Object, Object> entry : cursor) {
-					float score = entry instanceof ScoredCacheEntry
-							? ((ScoredCacheEntry<Object, Object>) entry).score()
-							: Float.MAX_VALUE;
-					if (score < scoreThreshold) {
-						continue;
+					if(entry instanceof ScoredCacheEntry) {
+						float score = ((ScoredCacheEntry) entry).score();
+						if (scoreThreshold>0 && score < scoreThreshold) {
+							continue;
+						}
+						Document meta = new Document("vectorSearchScore", score);
+						result.add(new IdWithMeta(entry.getKey(), meta));
 					}
-					Document meta = new Document("vectorSearchScore", score);
-					result.add(new IdWithMeta(entry.getKey(), meta));
+					else{
+						result.add(new IdWithMeta(entry.getKey(), defaultMeta));
+					}
 				}
 			} finally {
 				if (cursor != null) {

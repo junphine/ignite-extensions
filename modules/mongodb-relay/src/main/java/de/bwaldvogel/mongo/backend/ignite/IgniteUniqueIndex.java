@@ -29,8 +29,9 @@ import de.bwaldvogel.mongo.backend.QueryMatcher;
 
 
 /**
- * indexValue-> _id
- * @author admin
+ * indexValue -> _id
+ * 当sparse为true的时候，任何null值都认为不相同，不会造成Unique冲突
+ * 当sparse为false的时候，所有null值都认为是相同的，会造成Unique约束冲突
  *
  */
 public class IgniteUniqueIndex extends AbstractUniqueIndex<Object> {
@@ -66,7 +67,7 @@ public class IgniteUniqueIndex extends AbstractUniqueIndex<Object> {
 
     @Override
     protected boolean putKeyPosition(KeyValue key, Object position) {
-       return mvMap.putIfAbsent(key, position);       
+       return mvMap.putIfAbsent(key.normalized(), position);
     }
 
     @Override

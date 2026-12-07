@@ -342,17 +342,23 @@ public class IgniteTextIndex extends IgniteH2Index {
 		List<IdWithMeta> result = new ArrayList<>();
 		TextQuery<Object, Object> qry = limit > 0 ? new TextQuery<>(typeName(), text, limit)
 				: new TextQuery<>(typeName(), text);
+
+		Document defaultMeta = new Document(scoreField, 1.0);
 		QueryCursor<javax.cache.Cache.Entry<Object, Object>> cursor = null;
 		try {
 			cursor = collection.dataMap.query(qry);
 			for (javax.cache.Cache.Entry<Object, Object> entry : cursor) {
-				float score = entry instanceof ScoredCacheEntry ? ((ScoredCacheEntry<Object, Object>) entry).score()
-						: Float.MAX_VALUE;
-				if (scoreThreshold>0 && score < scoreThreshold) {
-					continue;
+				if(entry instanceof ScoredCacheEntry) {
+					float score =  ((ScoredCacheEntry<Object, Object>) entry).score();
+					if (scoreThreshold > 0 && score < scoreThreshold) {
+						continue;
+					}
+					Document meta = new Document(scoreField, score);
+					result.add(new IdWithMeta(entry.getKey(), meta));
 				}
-				Document meta = new Document(scoreField, score);
-				result.add(new IdWithMeta(entry.getKey(), meta));
+				else{
+					result.add(new IdWithMeta(entry.getKey(), defaultMeta));
+				}
 			}
 		} catch (Exception e) {
 			log.error("Failed to execute text query [" + text + "] on type '" + typeName() + "'", e);

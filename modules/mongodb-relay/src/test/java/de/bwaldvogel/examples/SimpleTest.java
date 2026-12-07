@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Map;
 
+import com.mongodb.ConnectionString;
 import org.apache.ignite.mongo.MongoServerPluginProvider;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.bson.Document;
@@ -42,12 +43,11 @@ public class SimpleTest {
     		return ;
     	}
 
-        IgniteBackend memery = IgniteBackend.inMemory(50002);
+        IgniteBackend backend = IgniteBackend.inMemory(50002);
         server = MongoServerPluginProvider.mongoServer;
-
-        //server.bind("0.0.0.1",memery.getCfg().getPort());
-        // bind on a random local port
-        String serverAddress = server.getConnectionString();
+        if(server==null)
+            server = new MongoServer(backend);
+        ConnectionString serverAddress = new ConnectionString(server.bindAndGetConnectionString());
 
         client = MongoClients.create(serverAddress);
         
@@ -165,7 +165,7 @@ public class SimpleTest {
         //collection.updateOne(json("_id: 1"), new Document("$set", json("text: 'def'")));
 
         System.out.println("begin $text $knnVector text");
-        FindIterable<Document>  ret = collection.find(json("$text: {$knnVector: 'China', $scoreThreshold: 0.24}"));
+        FindIterable<Document>  ret = collection.find(json("$text: {$knnVector: 'China', $scoreThreshold: 0.0024}"));
         MongoCursor<Document> it = ret.cursor();
         while(it.hasNext()) {
         	Document doc = it.next();
@@ -173,7 +173,7 @@ public class SimpleTest {
         }
 
         System.out.println("begin field $knnVector text");
-        ret = collection.find(json("text_embedding: {$knnVector: 'China', $scoreThreshold: 0.24}"));
+        ret = collection.find(json("text_embedding: {$knnVector: 'China', $scoreThreshold: 0.0024}"));
         it = ret.cursor();
         while(it.hasNext()) {
         	Document doc = it.next();
@@ -181,7 +181,7 @@ public class SimpleTest {
         }
 
         System.out.println("begin field $search text");
-        ret = collection.find(json("text: {$search: 'China', $scoreThreshold: 0.24},title:'title'"));
+        ret = collection.find(json("text: {$search: 'China', $scoreThreshold: 0.0024},title:'title'"));
         it = ret.cursor();
         while(it.hasNext()) {
             Document doc = it.next();
@@ -189,7 +189,7 @@ public class SimpleTest {
         }
 
         System.out.println("begin mixed $search and $knnVector text");
-        ret = collection.find(json("text: {$search: 'China'},text_embedding: {$knnVector: '中国人', $scoreThreshold: 0.24}"));
+        ret = collection.find(json("text: {$search: 'China'},text_embedding: {$knnVector: '中国人', $scoreThreshold: 0.0024}"));
         it = ret.cursor();
         while(it.hasNext()) {
             Document doc = it.next();
@@ -211,10 +211,10 @@ public class SimpleTest {
         collection.insertOne(json("_id: 4"));
         collection.insertOne(json("_id: 5, text: null"));
 
-        assertMongoWriteException(() -> collection.insertOne(json("_id: 3, text: null")),
+        assertMongoWriteException(() -> collection.insertOne(json("_id: 6, text: null")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: text_1 dup key: { text: null }");
 
-        assertMongoWriteException(() -> collection.insertOne(json("_id: 4, text: 'abc'")),
+        assertMongoWriteException(() -> collection.insertOne(json("_id: 7, text: 'abc'")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: text_1 dup key: { text: \"abc\" }");
 
         assertMongoWriteException(() -> collection.updateOne(json("_id: 2"), new Document("$set", json("text: null"))),
@@ -234,14 +234,11 @@ public class SimpleTest {
         	System.out.println(doc);
         }
     }
-    
-    
-    
 
     // see https://github.com/bwaldvogel/mongo-java-server/issues/39
     @Order(4)
     @Test
-    public void testCompoundSparseUniqueIndex() throws Exception {
+    public void testCompoundSparseUiqueIndex() throws Exception {
         collection.createIndex(json("a: 1, b: 1"), new IndexOptions().unique(true).sparse(true));
 
         collection.insertOne(json("_id: 1, a: 10, b: 20"));
@@ -254,7 +251,7 @@ public class SimpleTest {
         assertMongoWriteException(() -> collection.insertOne(json("_id: 7, a: null")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: a_1_b_1 dup key: { a: null, b: null }");
 
-        assertMongoWriteException(() -> collection.insertOne(json("_id: 7, b: null")),
+        assertMongoWriteException(() -> collection.insertOne(json("_id: 8, b: null")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: a_1_b_1 dup key: { a: null, b: null }");
 
         collection.deleteMany(json("a: null, b: null"));
@@ -282,9 +279,11 @@ public class SimpleTest {
         collection.insertOne(json("_id: 8, x: {x: null}, z: {x: null}"));
         collection.insertOne(json("_id: 9"));
 
+        // 这里不会抛出异常，因为值类型不一致，认为是不通的值
         assertMongoWriteException(() -> collection.insertOne(json("_id: 10, x: {x: 1.0}, z: {x: 2.0}")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: a.x_1_b.x_1 dup key: { a.x: 1.0, b.x: 2.0 }");
 
+        // 这里不会抛出异常，因为值为空，在sparse为false的情况下，不会检查唯一索引约束，除非sparse为true
         assertMongoWriteException(() -> collection.insertOne(json("_id: 11, x: {x: null}, z: {x: null}")),
             11000, "DuplicateKey", "E11000 duplicate key error collection: testdb.testcoll index: a.x_1_b.x_1 dup key: { a.x: null, b.x: null }");
 
@@ -317,7 +316,6 @@ public class SimpleTest {
     	}
     	catch (Throwable e1) {
     		e1.printStackTrace();
-			
 		}        
     }
 

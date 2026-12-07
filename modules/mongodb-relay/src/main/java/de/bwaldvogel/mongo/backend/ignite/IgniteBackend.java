@@ -47,7 +47,7 @@ public class IgniteBackend extends AbstractMongoBackend {
 
         MongoPluginConfiguration mongoCfg = new MongoPluginConfiguration();
         mongoCfg.setPort(port);
-        cfg.setPluginConfigurations(mongoCfg);
+        //cfg.setPluginConfigurations(mongoCfg);
 
         Ignite main = Ignition.getOrStart(cfg);
         return new IgniteBackend(main,mongoCfg);

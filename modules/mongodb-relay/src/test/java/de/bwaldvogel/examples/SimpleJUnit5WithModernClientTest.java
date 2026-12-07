@@ -23,10 +23,9 @@ class SimpleJUnit5WithModernClientTest {
 
     @BeforeEach
     void setUp() {
-       
 
         // bind on a random local port
-        String connectionString = "mongodb://127.0.0.1:27018/graph?ssl=false";
+        String connectionString = "mongodb://127.0.0.1:27017/graph?ssl=false";
 
         client = MongoClients.create(connectionString);
         collection = client.getDatabase("graph").getCollection("testcollection");
