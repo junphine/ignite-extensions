@@ -95,7 +95,7 @@ public class SQLSimpleTest {
         //collection.createIndex(json("title: 'text', tag: 'text'"), new IndexOptions().unique(false).sparse(true));
 
         // creates the database and collection in memory and insert the object
-        Document obj = new Document("_id", 1).append("title", "title1").append("text", "good world!");
+        Document obj = new Document("_id", 1).append("title", "title_new").append("text", "good world!");
         execSql("insert into testcoll(_id,title,text) values(1,'title1','good world!')");
         
         execSql("upsert into testcoll(_id,title,text) values(1,'title_new','not good world!') ON DUPLICATE KEY UPDATE title=VALUES(title) ");

@@ -21,8 +21,6 @@ abstract public class AbstractLookupStage implements AggregationStage {
         return "$lookup";
     }
 
-    protected Boolean hasVariables = null;
-
     String readStringConfigurationProperty(Document configuration, String name) {
         Object value = configuration.get(name);
         if (value == null) {
@@ -85,10 +83,6 @@ abstract public class AbstractLookupStage implements AggregationStage {
     public abstract Stream<Document> findMatchedDocuments(Map<String, Object> variables);
 
     protected Document fillVariables(Document doc,Map<String, Object> variables) {
-        if(hasVariables!=null && !hasVariables){
-            return doc;
-        }
-        hasVariables = false;
         for(Map.Entry<String,Object> ent: doc.entrySet()){
             if(ent.getValue() instanceof Document){
                 ent.setValue(fillVariables((Document)ent.getValue(),variables));
@@ -102,7 +96,6 @@ abstract public class AbstractLookupStage implements AggregationStage {
                         list.set(i,fillVariables((Document)item,variables));
                     }
                     else if(item instanceof String && item.toString().startsWith("$$")){
-                        hasVariables = true;
                         Object value = variables.get(item.toString().substring(1));
                         if(value==null){
                             list.set(i,value);
@@ -121,7 +114,6 @@ abstract public class AbstractLookupStage implements AggregationStage {
                 }
             }
             else if(ent.getValue() instanceof String && ((String)ent.getValue()).startsWith("$$")){
-                hasVariables = true;
                 Object value = variables.get(ent.getValue().toString().substring(1));
                 if(value==null){
                     ent.setValue(value);
@@ -134,5 +126,4 @@ abstract public class AbstractLookupStage implements AggregationStage {
         }
         return doc;
     }
-
 }

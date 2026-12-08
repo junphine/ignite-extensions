@@ -9,6 +9,9 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeSet;
 
+import de.bwaldvogel.mongo.MongoCollection;
+import de.bwaldvogel.mongo.MongoDatabase;
+import de.bwaldvogel.mongo.backend.*;
 import org.bson.Document;
 
 import com.github.vincentrussell.query.mongodb.sql.converter.MongoDBQueryHolder;
@@ -18,13 +21,6 @@ import com.github.vincentrussell.query.mongodb.sql.converter.SQLCommandType;
 import com.github.vincentrussell.query.mongodb.sql.converter.holder.from.SQLCommandInfoHolder;
 import com.google.common.collect.Iterables;
 
-import de.bwaldvogel.mongo.backend.ArrayFilters;
-import de.bwaldvogel.mongo.backend.CloseableIterator;
-import de.bwaldvogel.mongo.backend.Missing;
-import de.bwaldvogel.mongo.backend.QueryParameters;
-import de.bwaldvogel.mongo.backend.QueryResult;
-import de.bwaldvogel.mongo.backend.Utils;
-import de.bwaldvogel.mongo.backend.ValueComparator;
 import de.bwaldvogel.mongo.backend.CloseableIterator.DefaultCloseableIterator;
 import de.bwaldvogel.mongo.backend.aggregation.Aggregation;
 
@@ -118,7 +114,7 @@ public class SQLQueryRunner {
      * When query does a distinct will return QueryResultIterator&lt;{@link java.lang.String}&gt;
      * @throws ParseException when the sql query cannot be parsed
      */
-    public CloseableIterator<de.bwaldvogel.mongo.bson.Document> run(final IgniteDatabase mongoDatabase) throws ParseException {
+    public CloseableIterator<de.bwaldvogel.mongo.bson.Document> run(final AbstractMongoDatabase mongoDatabase) throws ParseException {
         MongoDBQueryHolder mongoDBQueryHolder = queryConverter.getMongoQuery();
         String collectionName = mongoDBQueryHolder.getCollection();
         if(mongoDatabase.getDatabaseName().equals("admin")){
@@ -137,7 +133,7 @@ public class SQLQueryRunner {
             }        	
         }
 
-        IgniteBinaryCollection mongoCollection = (IgniteBinaryCollection)mongoDatabase.resolveCollection(collectionName,true);
+		AbstractMongoCollection mongoCollection = (AbstractMongoCollection)mongoDatabase.resolveCollection(collectionName,true);
 
         if (SQLCommandType.SELECT.equals(mongoDBQueryHolder.getSqlCommandType())) {
 
@@ -145,9 +141,12 @@ public class SQLQueryRunner {
                 String key = getDistinctFieldName(mongoDBQueryHolder);
                 Document filter = mongoDBQueryHolder.getQuery();
                 Set<de.bwaldvogel.mongo.bson.Document> values = new TreeSet<>(ValueComparator.ascWithoutListHandling());
-                QueryResult result = mongoCollection.queryDocuments(_Doc(filter), null, 
-                		(int) mongoDBQueryHolder.getOffset(),
-            			(int) mongoDBQueryHolder.getLimit(), aggregationBatchSize, _Doc(mongoDBQueryHolder.getProjection()));
+				QueryParameters queryParameters = new QueryParameters(_Doc(filter),
+						(int) mongoDBQueryHolder.getOffset(),
+						(int) mongoDBQueryHolder.getLimit(),
+						aggregationBatchSize, _Doc(mongoDBQueryHolder.getProjection()));
+
+				QueryResult result = mongoCollection.handleQuery(queryParameters);
                 for (de.bwaldvogel.mongo.bson.Document document : result) {
                     Object value = Utils.getSubdocumentValueCollectionAware(document, key);
                     if (!(value instanceof Missing)) {

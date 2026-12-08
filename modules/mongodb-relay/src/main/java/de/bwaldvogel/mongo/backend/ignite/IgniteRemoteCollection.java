@@ -445,25 +445,18 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
     	}
 		schema = QueryUtils.normalizeSchemaName(cfg.getName(), schema);
 
-		String cacheName = cfg.getName().toUpperCase();
-		String shortName = cacheName;
-		int pos = shortName.lastIndexOf('.');
-		shortName = pos>0? shortName.substring(pos+1): shortName;
+		String cacheName = cfg.getName();
 
 		QueryEntity entity = getQueryEntity();
 		if(entity!=null) {
-			typeName = entity.getValueType();
-			tableName = entity.getTableName();
+			typeName = QueryUtils.typeName(entity.getValueType());
+			tableName = QueryUtils.tableName(entity);
 		}
 
     	// SQL_{SCHEMA_NAME}_{TABLE_NAME}
 		String patten = "SQL_"+schema+"_";
 		if(tableName==null && cacheName.startsWith(patten)) {
 			tableName = cacheName.substring(patten.length());
-		}
-
-		if(tableName==null){
-			tableName = shortName;
 		}
 		return tableName;
 	}

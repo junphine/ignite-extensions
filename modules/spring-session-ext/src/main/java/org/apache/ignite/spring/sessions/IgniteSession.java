@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import org.apache.ignite.internal.GridDirectTransient;
 import org.springframework.session.IndexResolver;
 import org.springframework.session.MapSession;
 import org.springframework.session.SaveMode;
@@ -49,31 +48,31 @@ public class IgniteSession implements Session {
     private String principal;
 
     /** */
-    @GridDirectTransient
+    
     private transient boolean isNew;
 
     /** */
-    @GridDirectTransient
+    
     private transient boolean lastAccessedTimeChanged;
 
     /** */
-    @GridDirectTransient
+    
     private transient boolean maxInactiveIntervalChanged;
 
     /** */
-    @GridDirectTransient
+    
     private final transient Map<String, Object> delta = new HashMap<>();
 
     /** The index resolver. */
-    @GridDirectTransient
+    
     private final transient IndexResolver<Session> idxResolver;
 
     /** Session save mode. */
-    @GridDirectTransient
+    
     private final transient SaveMode saveMode;
 
     /** */
-    @GridDirectTransient
+    
     private final transient Consumer<IgniteSession> flusher;
 
     /**

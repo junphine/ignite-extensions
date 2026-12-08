@@ -9,6 +9,7 @@ import java.util.stream.StreamSupport;
 import javax.cache.Cache;
 import javax.cache.Cache.Entry;
 
+import de.bwaldvogel.mongo.backend.*;
 import de.bwaldvogel.mongo.exception.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.ignite.IgniteCache;
@@ -37,20 +38,10 @@ import com.github.vincentrussell.query.mongodb.sql.converter.FieldType;
 import com.github.vincentrussell.query.mongodb.sql.converter.ParseException;
 import com.github.vincentrussell.query.mongodb.sql.converter.QueryConverter;
 
-import de.bwaldvogel.mongo.backend.AbstractMongoCollection;
-import de.bwaldvogel.mongo.backend.CloseableIterator;
-import de.bwaldvogel.mongo.backend.CollectionOptions;
-import de.bwaldvogel.mongo.backend.ComposeKeyValue;
-import de.bwaldvogel.mongo.backend.CursorRegistry;
-import de.bwaldvogel.mongo.backend.DocumentComparator;
-import de.bwaldvogel.mongo.backend.DocumentWithPosition;
-import de.bwaldvogel.mongo.backend.Index;
-import de.bwaldvogel.mongo.backend.Missing;
-import de.bwaldvogel.mongo.backend.QueryResult;
-import de.bwaldvogel.mongo.backend.Utils;
 import de.bwaldvogel.mongo.backend.ignite.util.BinaryObjectMatch;
 import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
 import de.bwaldvogel.mongo.bson.Document;
+import org.jspecify.annotations.Nullable;
 
 import static de.bwaldvogel.mongo.backend.ignite.util.DocumentUtil.*;
 
@@ -396,7 +387,7 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
         		throw new InvalidOptionsException("$sql value must be String or Document!");
         	}
        	 	
-        	if(getTableName()!=null) {
+        	if(getTableName()!=null && (sqlQ.getSql().contains(getTableName()) || sqlQ.getSql().contains(getTableName().toUpperCase()))) {
         		// cache does not have table or queryentity
 	        	FieldsQueryCursor<List<?>>  cursor = dataMap.query(sqlQ);
 	    		
@@ -410,23 +401,17 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 							.aggregationAllowDiskUse(false)
 							.build();
 					
-					if(true) {
-						ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-				        queryConverter.write(byteArrayOutputStream);
-					}					
-					
 					SQLQueryRunner runner = new SQLQueryRunner(queryConverter);
 					if(queryConverter.getMongoQuery().getCollection().toLowerCase().startsWith("information_schema.")) {
-						return runner.run((IgniteDatabase)IgniteBackend.instance.adminDatabase());
+						return runner.run(IgniteBackend.instance.adminDatabase());
 			        }
-					return runner.run((IgniteDatabase)this.getDatabase());
+					return runner.run((AbstractMongoDatabase)this.getDatabase());
 					
 				} catch (ParseException e) {
 					throw new FailedToParseException(e.getMessage());					
-				} catch (IOException e) {
+				} catch (Exception e) {
 					throw new IllegalOperationException(e.getMessage());	
 				}
-        		
         	}
         }
         else {
@@ -498,7 +483,7 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 	QueryEntity getQueryEntity(){
 		QueryEntity foundEntity = null;
 		CacheConfiguration<Object,BinaryObject> cfg = dataMap.getConfiguration(CacheConfiguration.class);
-		String cacheName = cfg.getName().toUpperCase();
+		String cacheName = cfg.getName();
 		String shortName = cacheName;
 		int pos = shortName.lastIndexOf('.');
 		shortName = pos>0? shortName.substring(pos+1): shortName;
@@ -520,7 +505,8 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 		}
 		return foundEntity;
 	}
-   
+
+	@Nullable
     public String getTableName() {
     	if(tableName!=null) {
     		return tableName;
@@ -533,15 +519,15 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
     	}
 		schema = QueryUtils.normalizeSchemaName(cfg.getName(), schema);
 
-		String cacheName = cfg.getName().toUpperCase();
+		String cacheName = cfg.getName();
 		String shortName = cacheName;
 		int pos = shortName.lastIndexOf('.');
 		shortName = pos>0? shortName.substring(pos+1): shortName;
 
 		QueryEntity entity = getQueryEntity();
 		if(entity!=null) {
-			typeName = entity.getValueType();
-			tableName = entity.getTableName();
+			typeName = QueryUtils.typeName(entity.getValueType());
+			tableName = QueryUtils.tableName(entity);
 		}
 
 		if(tableName==null) {
@@ -551,7 +537,7 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 			if (igniteH2Indexing != null) {
 				Collection<TableDescriptor> tables = igniteH2Indexing.schemaManager().tablesForCache(cacheName);
 				for (TableDescriptor table : tables) {
-					if (table.type().textIndex() != null) {
+					if (table.type().textIndex() != null || shortName.equalsIgnoreCase(table.type().name())) {
 						schema = table.type().schemaName();
 						tableName = table.type().tableName();
 						typeName = table.type().name();
@@ -570,15 +556,12 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
 		if(tableName==null && cacheName.startsWith(patten)) {
 			tableName = cacheName.substring(patten.length());
 		}
-
-		if(tableName==null){
-			tableName = shortName;
-		}
 		return tableName;
 	}
+
     /**
-     *
-     * @return schema,typeName,keyField
+     * 非空
+     * @return typeName
      */
     public String getTypeName() {
 		String tableName = getTableName();

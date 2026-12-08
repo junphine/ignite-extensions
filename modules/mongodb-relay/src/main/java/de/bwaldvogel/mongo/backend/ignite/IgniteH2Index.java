@@ -145,7 +145,9 @@ public abstract class IgniteH2Index extends Index<Object> {
 	}
 
 	protected final String tableName() {
-		return collection.getTableName();
+		String tbl = collection.getTableName();
+		if(tbl==null) return QueryUtils.typeName(typeName());
+		return tbl;
 	}
 
 
