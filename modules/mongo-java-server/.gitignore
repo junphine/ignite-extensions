@@ -1,0 +1,15 @@
+.*.swp
+.idea/
+.classpath
+.project
+.settings/
+target/
+out/
+
+.attach_pid*
+
+*.iml
+
+*.class
+bin/
+classes/

@@ -115,8 +115,8 @@ public class IgniteTextIndex extends IgniteH2Index {
 	}
 
 	@Override
-	protected void doRegister() throws Exception {
-		this.doRegisterQueryEntity();
+	protected void doRegister(Document document) throws Exception {
+		this.doRegisterQueryEntity(document);
 		TableDescriptor tbl = findTable();
 		if (tbl == null) {
 			// 针对持久化缓存：registerCache0的重建走树索引分支，不经过Lucene store，这里统一回填

@@ -101,16 +101,16 @@ public abstract class IgniteH2Index extends Index<Object> {
 
 	/** 重新尝试注册（幂等），用于collection的 "reIndex" 操作。 */
 	public void init() {
-		register();
+		register(null);
 	}
 
-	protected final void register() {
+	protected final void register(Document document) {
 		if (getKeys().isEmpty()) {
 			log.warn("Mongo index '" + getName() + "' has no registrable field (only _id or deeper fields); "
 					+ "it will not be registered in Ignite, queries fall back to full scan");
 		} else {
 			try {
-				doRegister();
+				doRegister(document);
 			} catch (Exception e) {
 				log.error("Failed to register mongo index '" + getName() + "' of type '" + typeName()
 						+ "' into Ignite indexing, queries will fall back to full scan", e);
@@ -126,7 +126,7 @@ public abstract class IgniteH2Index extends Index<Object> {
 	/**
 	 * 把索引定义注册进Ignite的索引体系。必须可重复调用（幂等）。
 	 */
-	protected abstract void doRegister() throws Exception;
+	protected abstract void doRegister(Document document) throws Exception;
 
 	/**
 	 * 校验索引定义是否已经存在于Ignite索引体系中。
@@ -167,7 +167,7 @@ public abstract class IgniteH2Index extends Index<Object> {
 		return null;
 	}
 
-	protected QueryEntity doRegisterQueryEntity() throws Exception {
+	protected QueryEntity doRegisterQueryEntity(Document document) throws Exception {
 		QueryEntity entity = this.collection.getQueryEntity();
 		if (entity == null) {
 			entity = new QueryEntity();
@@ -176,7 +176,7 @@ public abstract class IgniteH2Index extends Index<Object> {
 		}
 
 		LinkedHashMap<String, String> fields = entity.getFields();;
-		fields.putAll(buildFields());
+		fields.putAll(buildFields(document));
 
 		Set<QueryIndex> indexs = new HashSet<>(entity.getIndexes());
 		indexs.add(buildQueryIndex());
@@ -253,12 +253,18 @@ public abstract class IgniteH2Index extends Index<Object> {
 	 * 因此同名字段的类型是稳定的）；采样失败或类型混杂时退化为 {@code java.lang.Object}
 	 * （JAVA_OBJECT列，写入安全但不支持SQL查询）。
 	 */
-	protected Class<?> resolveFieldClass(IndexKey field) {
+	protected Class<?> resolveFieldClass(IndexKey field,Document document) {
 		if (isKeyOfType(field, TYPE_TEXT)) {
 			return String.class; // 文本字段只经由Lucene检索，列类型仅用于兼容
 		}
 		if (isKeyOfType(field, TYPE_VECTOR)) {
 			return float[].class; // 向量字段只经由Lucene检索
+		}
+		if(document!=null){
+			Object value = document.get(field.getKey());
+			if(value!=null) {
+				return value.getClass();
+			}
 		}
 		return sampleFieldClass(field.getKey());
 	}
@@ -345,10 +351,10 @@ public abstract class IgniteH2Index extends Index<Object> {
 	}
 
 	/** QueryEntity的fields映射：字段名 → Java类名。 */
-	protected LinkedHashMap<String, String> buildFields() {
+	protected LinkedHashMap<String, String> buildFields(Document document) {
 		LinkedHashMap<String, String> res = new LinkedHashMap<>();
 		for (IndexKey field : getKeys()) {
-			res.put(field.getKey(), resolveFieldClass(field).getName());
+			res.put(field.getKey(), resolveFieldClass(field,document).getName());
 		}
 		return res;
 	}
@@ -548,7 +554,7 @@ public abstract class IgniteH2Index extends Index<Object> {
 	public void checkAdd(Document document, MongoCollection<Object> collection) {
 		// 索引维护由Ignite的store钩子完成
 		if (!isRegistered()) {
-			register();
+			register(document);
 		}
 	}
 

@@ -13,7 +13,6 @@ import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.cache.*;
 import org.apache.ignite.cache.query.HybridTextQuery;
 import org.apache.ignite.cache.query.QueryCursor;
-import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.internal.GridKernalContext;
 import org.apache.ignite.internal.processors.cache.query.ScoredCacheEntry;
 import org.apache.ignite.internal.processors.query.GridQueryIndexDescriptor;
@@ -124,8 +123,8 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 	}
 
 	@Override
-	protected void doRegister() throws Exception {
-		this.doRegisterQueryEntity();
+	protected void doRegister(Document document) throws Exception {
+		this.doRegisterQueryEntity(document);
 
 		TableDescriptor tbl = findTable();
 		if (tbl == null) {
@@ -174,7 +173,7 @@ public class IgniteKnnVectorIndex extends IgniteH2Index {
 		}
 
 		Collection<String> textFields = tbl.type().fields().keySet();
-		if (textFields == null || !textFields.containsAll(keys())) {
+		if (!textFields.containsAll(keys())) {
 			return false;
 		}
 		GridQueryIndexDescriptor desc = tbl.type().indexes().get(this.getName());

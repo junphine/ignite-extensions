@@ -4,10 +4,7 @@ import static de.bwaldvogel.mongo.backend.Constants.ID_FIELD;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -48,7 +45,7 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
     private IgniteBackend backend;
     final boolean isKeepBinary;
     final boolean isGlobal;
-    
+    private boolean collectionsInited = false;
     public static String getCacheName(String databaseName,String collectionName) {
     	if(databaseName.equalsIgnoreCase(IgniteBackend.DEFAULT_DB_NAME)) {
     		return collectionName;
@@ -73,8 +70,8 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
         else {
         	isGlobal = false;
         }
-        
-        initializeNamespacesAndIndexes();        
+        initializeNamespacesAndIndexes();
+        collectionsInited  = true;
     }
     
     @Override
@@ -196,7 +193,18 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
     }
     
     @Override
-    protected Iterable<String> listCollectionNamespaces() {    	
+    protected Iterable<String> listCollectionNamespaces() {
+        if(!this.collectionsInited){
+            List<String> names = new ArrayList<>();
+            MongoCollection<Object> namespaces = openOrCreateCollection(NAMESPACES_COLLECTION_NAME, CollectionOptions.withIdField("name"));
+            for (Document collectionDescription : namespaces.queryAll()) {
+                String name = collectionDescription.getString("name");
+                if (name.startsWith(this.databaseName + '.')) {
+                    names.add(name);
+                }
+            }
+            return names;
+        }
     	return mvStore.cacheNames().stream().filter(c-> !c.startsWith(INDEX_DB_PREFIX) && !c.startsWith("igfs-internal-"))
     		.map(n->databaseName+'.'+n)
     		.collect(Collectors.toList());

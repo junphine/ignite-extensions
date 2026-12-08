@@ -132,8 +132,8 @@ public class IgniteSortedIndex extends IgniteH2Index {
 	}
 
 	@Override
-	protected void doRegister() throws Exception {
-		this.doRegisterQueryEntity();
+	protected void doRegister(Document document) throws Exception {
+		this.doRegisterQueryEntity(document);
 		TableDescriptor tbl = findTable();
 		if (tbl != null) {
 			addColumns(keySet());

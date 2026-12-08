@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.apache.ignite.internal.util.typedef.T2;
 import org.bson.Document;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import com.mongodb.client.MongoCollection;
@@ -130,6 +131,8 @@ class IgniteSortedIndexOrderByTest extends AbstractTest {
                 index.getPositions(mdoc("a", mdoc("$gte", 0)), mdoc("c", 1));
         assertThat(unordered.get2()).isFalse();
         assertThat(unordered.get1()).hasSize(10);
+
+        coll.drop();
     }
 
     /** 缺失/null 字段在 ASC 时排最前（H2 与 mongo 语义一致）。 */
@@ -162,6 +165,7 @@ class IgniteSortedIndexOrderByTest extends AbstractTest {
         assertThat(values.subList(0, 3)).containsExactly(null, null, null);
         assertThat(values.get(3)).isEqualTo(2L);
         assertThat(values.get(4)).isEqualTo(4L);
+        coll.drop();
     }
 
     // ------------------------------------------------------------------
@@ -207,6 +211,7 @@ class IgniteSortedIndexOrderByTest extends AbstractTest {
         for (Document doc : residual) {
             assertThat(doc.getString("tag")).isEqualTo("x");
         }
+        coll.drop();
     }
 
     @Test
@@ -256,6 +261,7 @@ class IgniteSortedIndexOrderByTest extends AbstractTest {
         List<Document> byB = coll.find(filter).sort(new Document("b", 1)).into(new ArrayList<>());
         assertThat(byB).hasSize(30);
         assertMonotonic(byB, "b", true);
+        coll.drop();
     }
 
     /** 非索引字段排序：退回内存排序，结果仍正确。 */

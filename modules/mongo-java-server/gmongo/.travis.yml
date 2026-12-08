@@ -1,0 +1,7 @@
+language: groovy
+services:
+  - mongodb
+
+branches:
+  only:
+    - master
