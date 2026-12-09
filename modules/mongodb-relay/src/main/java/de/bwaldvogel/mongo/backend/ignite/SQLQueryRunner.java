@@ -65,6 +65,13 @@ public class SQLQueryRunner {
     				}    				
     			}
     		}
+			// set primary key
+			if(doc2.containsKey("_key")){
+				doc2.putIfAbsent("_id",doc2.get("_key"));
+			}
+			else if(doc2.containsKey("id")){
+				doc2.putIfAbsent("_id",doc2.get("id"));
+			}
     		return doc2;
 		} catch (IllegalArgumentException | IllegalAccessException e) {
 			return new de.bwaldvogel.mongo.bson.Document(doc);
@@ -166,7 +173,7 @@ public class SQLQueryRunner {
                 return new DefaultCloseableIterator<>(values.iterator());
                 
             } else if (sqlCommandInfoHolder.isCountAll() && !queryConverter.isAggregate(mongoDBQueryHolder)) {
-            	int n = mongoCollection.count(
+            	long n = mongoCollection.count(
             			_Doc(mongoDBQueryHolder.getQuery()),
             			(int) mongoDBQueryHolder.getOffset(),
             			(int) mongoDBQueryHolder.getLimit()
@@ -203,7 +210,7 @@ public class SQLQueryRunner {
             	return CloseableIterator.of(result.iterator());
             }
         } else if (SQLCommandType.DELETE.equals(mongoDBQueryHolder.getSqlCommandType())) {
-            int deleteResult = mongoCollection.deleteDocuments(_Doc(mongoDBQueryHolder.getQuery()),(int) mongoDBQueryHolder.getLimit(),IgniteBackend.instance.getOplog());
+            long deleteResult = mongoCollection.deleteDocuments(_Doc(mongoDBQueryHolder.getQuery()),(int) mongoDBQueryHolder.getLimit(),IgniteBackend.instance.getOplog());
             de.bwaldvogel.mongo.bson.Document doc = new de.bwaldvogel.mongo.bson.Document("n",deleteResult);
             return CloseableIterator.singleton(doc);
         } else if (SQLCommandType.INSERT.equals(mongoDBQueryHolder.getSqlCommandType())) {

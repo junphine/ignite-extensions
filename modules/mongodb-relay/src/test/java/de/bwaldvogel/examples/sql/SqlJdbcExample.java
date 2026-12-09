@@ -43,7 +43,7 @@ public class SqlJdbcExample {
             }
             if(true){
                 // Populate City table with PreparedStatement.
-                try (PreparedStatement stmt = conn.prepareStatement("INSERT INTO city (id, name) VALUES (?, ?)")) {
+                try (PreparedStatement stmt = conn.prepareStatement("INSERT INTO SQL_PUBLIC_CITY (id, name) VALUES (?, ?)")) {
                     stmt.setLong(1, 1L);
                     stmt.setString(2, "Forest Hill");
                     stmt.executeUpdate();
@@ -59,7 +59,7 @@ public class SqlJdbcExample {
 
                 // Populate Person table with PreparedStatement.
                 try (PreparedStatement stmt =
-                             conn.prepareStatement("INSERT INTO person (id, name, city_id) values (?, ?, ?)")) {
+                             conn.prepareStatement("INSERT INTO SQL_PUBLIC_PERSON (id, name, city_id) values (?, ?, ?)")) {
                     stmt.setLong(1, 1L);
                     stmt.setString(2, "John Doe");
                     stmt.setLong(3, 3L);
@@ -87,7 +87,7 @@ public class SqlJdbcExample {
             // Get data.
             try (Statement stmt = conn.createStatement()) {
                 try (ResultSet rs =
-                    stmt.executeQuery("SELECT p.name, c.name as city_name FROM Person p INNER JOIN City c on c.id = p.city_id")) {
+                    stmt.executeQuery("SELECT p.name, c.name as city_name FROM SQL_PUBLIC_PERSON p INNER JOIN SQL_PUBLIC_CITY c on c.id = p.city_id")) {
                     print("Query results:");
 
                     while (rs.next())

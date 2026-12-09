@@ -10,6 +10,14 @@ import java.util.stream.Collectors;
 
 import javax.cache.Cache;
 
+import com.github.vincentrussell.query.mongodb.sql.converter.MongoDBQueryHolder;
+import com.github.vincentrussell.query.mongodb.sql.converter.ParseException;
+import com.github.vincentrussell.query.mongodb.sql.converter.QueryConverter;
+import de.bwaldvogel.mongo.backend.*;
+import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
+import de.bwaldvogel.mongo.exception.FailedToParseException;
+import de.bwaldvogel.mongo.exception.IllegalOperationException;
+import de.bwaldvogel.mongo.exception.InvalidOptionsException;
 import org.apache.ignite.DataRegionMetrics;
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteCache;
@@ -18,20 +26,15 @@ import org.apache.ignite.IgniteTransactions;
 import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.cache.CacheAtomicityMode;
 import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.cache.query.FieldsQueryCursor;
 import org.apache.ignite.cache.query.QueryCursor;
 import org.apache.ignite.cache.query.ScanQuery;
+import org.apache.ignite.cache.query.SqlFieldsQuery;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.internal.IgniteEx;
 import org.apache.ignite.transactions.Transaction;
 import de.bwaldvogel.mongo.MongoCollection;
 import de.bwaldvogel.mongo.MongoDatabase;
-import de.bwaldvogel.mongo.backend.AbstractMongoDatabase;
-import de.bwaldvogel.mongo.backend.Assert;
-import de.bwaldvogel.mongo.backend.CollectionOptions;
-import de.bwaldvogel.mongo.backend.CursorRegistry;
-import de.bwaldvogel.mongo.backend.Index;
-import de.bwaldvogel.mongo.backend.IndexKey;
-import de.bwaldvogel.mongo.backend.KeyValue;
 import de.bwaldvogel.mongo.bson.Document;
 import de.bwaldvogel.mongo.oplog.Oplog;
 
@@ -220,7 +223,7 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
         IgniteBackend backend = this.backend;
         IgniteDatabase database = this;
     	String fullCollectionName = getCacheName(databaseName ,collectionName);
-    	if(collectionName.equals(NAMESPACES_COLLECTION_NAME) || collectionName.equals(NAMESPACES_VIEWS_NAME) || collectionName.equals(INDEXES_COLLECTION_NAME)) {
+    	if(collectionName.startsWith("system.")) {
     		if(!databaseName.equals(IgniteBackend.SYS_DB_NAME)) {
                 IgniteRemoteDatabase adminDatabase = (IgniteRemoteDatabase)backend.adminDatabase();
     			MongoCollection<Object> systemColl = adminDatabase.resolveCollection(collectionName, false);
@@ -257,6 +260,89 @@ public class IgniteDatabase extends AbstractMongoDatabase<Object> {
 	        
 	        IgniteCache<Object, BinaryObject> dataMap = mvStore.getOrCreateCache(cfg).withKeepBinary();
 	        return new IgniteBinaryCollection(database, collectionName, options, this.cursorRegistry, dataMap);
+        }
+    }
+
+    @Override
+    public QueryResult handleSqlQuery(Document query, int numberToSkip, int numberToReturn) {
+        Object sqlQuery = query.get("$sql");
+        SqlFieldsQuery sqlQ;
+        if(sqlQuery instanceof String) {
+            sqlQ = new SqlFieldsQuery(sqlQuery.toString());
+        }
+        else if(sqlQuery instanceof Document) {
+            Document sqlInfo = (Document)sqlQuery;
+            String sql = (String)sqlInfo.get("query");
+            sqlQ = new SqlFieldsQuery(sql);
+            if(sqlInfo.containsKey("args")) {
+                Object args = sqlInfo.get("args");
+                if(args instanceof List) {
+                    sqlQ.setArgs(((List)args).toArray());
+                }
+                else {
+                    sqlQ.setArgs(args);
+                }
+            }
+            if(sqlInfo.containsKey("schema")) {
+                sqlQ.setSchema(sqlInfo.get("schema").toString());
+            }
+            if(sqlInfo.containsKey("local")) {
+                sqlQ.setLocal(sqlInfo.get("local").equals(true));
+            }
+            if(sqlInfo.containsKey("distributedJoins")) {
+                sqlQ.setDistributedJoins(sqlInfo.get("distributedJoins").equals(true));
+            }
+            if(sqlInfo.containsKey("collocated")) {
+                sqlQ.setCollocated(sqlInfo.get("collocated").equals(true));
+            }
+        }
+        else {
+            throw new InvalidOptionsException("$sql value must be String or Document!");
+        }
+
+        try {
+            QueryConverter queryConverter = new QueryConverter.Builder()
+                    .sqlString(sqlQ.getSql())
+                    .aggregationBatchSize(sqlQ.getPageSize())
+                    .aggregationAllowDiskUse(false)
+                    .build();
+            MongoDBQueryHolder mongoQuery = queryConverter.getMongoQuery();
+            String baseTable = mongoQuery.getCollection();
+            AbstractMongoCollection collection = (AbstractMongoCollection) this.resolveCollection(baseTable,false);
+            String tableName = baseTable;
+            if(collection instanceof IgniteBinaryCollection binaryCollection){
+                tableName = binaryCollection.getTableName();
+            }
+            if(tableName!=null && tableName.equalsIgnoreCase(baseTable)) {
+                // cache does not have table or queryentity
+                IgniteEx ignite = (IgniteEx)this.getIgnite();
+                FieldsQueryCursor<List<?>> cursor = ignite.context().query().querySqlFields(sqlQ,this.isKeepBinary);
+                QueryResult result = new QueryResult(TransformerUtil.mapListField(cursor).toIterable());
+                if(cursor.getColumnsCount()==1 && cursor.getFieldName(0).equals("UPDATED")){
+                    result.setQuery(false);
+                }
+                return result;
+            }
+            else {
+                SQLQueryRunner runner = new SQLQueryRunner(queryConverter);
+                CloseableIterator<de.bwaldvogel.mongo.bson.Document> documents;
+                if(baseTable.toLowerCase().startsWith("information_schema.") || baseTable.toLowerCase().startsWith("system.")) {
+                    documents = runner.run(IgniteBackend.instance.adminDatabase());
+                }
+                else{
+                    documents = runner.run(this);
+                }
+
+                QueryResult result = new QueryResult(documents.toIterable());
+                if(queryConverter.getMongoQuery().getUpdateSet()!=null){
+                    result.setQuery(false);
+                }
+                return result;
+            }
+        } catch (ParseException e) {
+            throw new FailedToParseException(e.getMessage());
+        } catch (Exception e) {
+            throw new IllegalOperationException(e.getMessage());
         }
     }
 

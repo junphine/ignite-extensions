@@ -463,8 +463,15 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
         return new QueryParameters(querySelector, numberToSkip, numberToReturn, batchSize, projection, orderBy);
     }
 
-    private QueryParameters toQueryParameters(MongoQuery query, int numberToSkip, int batchSize) {
-        return new QueryParameters(query.getQuery(), numberToSkip, 0, batchSize, query.getReturnFieldSelector());
+    private QueryParameters toQueryParameters(MongoQuery query) {
+        int numberToSkip = query.getNumberToSkip();
+        int batchSize = query.getNumberToReturn();
+
+        if (batchSize < -1) {
+            // actually: request to close cursor automatically
+            batchSize = -batchSize;
+        }
+        return new QueryParameters(query.getQuery(), numberToSkip, query.getNumberToReturn(), batchSize, query.getReturnFieldSelector());
     }
 
     private Document toCursorResponse(MongoCollection<P> collection, QueryResult queryResult) {
@@ -497,8 +504,8 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
 
         @SuppressWarnings("unchecked")
         List<Document> updates = (List<Document>) query.get("updates");
-        int nMatched = 0;
-        int nModified = 0;
+        long nMatched = 0;
+        long nModified = 0;
         Collection<Document> upserts = new ArrayList<>();
 
         List<Document> writeErrors = new ArrayList<>();
@@ -547,8 +554,8 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
                 upserted.put(ID_FIELD, id);
                 upserts.add(upserted);
             }
-            nMatched += ((Integer) result.get("n")).intValue();
-            nModified += ((Integer) result.get("nModified")).intValue();
+            nMatched += ((Number) result.get("n")).longValue();
+            nModified += ((Number) result.get("nModified")).longValue();
         }
 
         response.put("n", nMatched + upserts.size());
@@ -571,13 +578,13 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
 
         @SuppressWarnings("unchecked")
         List<Document> deletes = (List<Document>) query.get("deletes");
-        int n = 0;
+        long n = 0;
         for (Document delete : deletes) {
             final Document selector = (Document) delete.get("q");
             final int limit = ((Number) delete.get("limit")).intValue();
             Document result = deleteDocuments(channel, collectionName, selector, limit, oplog);
             Number resultNumber = (Number) result.get("n");
-            n += resultNumber.intValue();
+            n += resultNumber.longValue();
         }
 
         Document response = new Document("n", n);
@@ -786,7 +793,7 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
     private int dropIndex(MongoCollection<P> collection, Document indexDescription) {
         String indexName = (String) indexDescription.get("name");
         dropIndex(collection, indexName);
-        return indexes.get().deleteDocuments(indexDescription, -1);
+        return (int)indexes.get().deleteDocuments(indexDescription, -1);
     }
 
     protected void dropIndex(MongoCollection<P> collection, String indexName) {
@@ -798,7 +805,7 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
         if (indexesCollection == null) {
             return 0;
         } else {
-            return indexesCollection.count();
+            return (int)indexesCollection.count();
         }
     }
 
@@ -903,7 +910,7 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
         } else {
             result = new Document();
             result.put("err", null);
-            result.put("n", 0);
+            result.put("n", 0L);
         }
         if (result.containsKey("writeErrors")) {
             @SuppressWarnings("unchecked")
@@ -932,16 +939,16 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
         Document response = new Document();
         Object queryObj = query.get("query");
         if (collection == null) {
-            response.put("n", Integer.valueOf(0));
+            response.put("n", 0L);
         } else if(queryObj instanceof Document) {
             Document queryObject = (Document) query.get("query");
             int limit = getOptionalNumber(query, "limit", -1);
             int skip = getOptionalNumber(query, "skip", 0);
-            response.put("n", Integer.valueOf(collection.count(queryObject, skip, limit)));
+            response.put("n", (collection.count(queryObject, skip, limit)));
         } else {
             int limit = getOptionalNumber(query, "limit", -1);
             int skip = getOptionalNumber(query, "skip", 0);
-            response.put("n", Integer.valueOf(collection.count(new Document(), skip, limit)));
+            response.put("n", (collection.count(new Document(), skip, limit)));
         }
         Utils.markOkay(response);
         return response;
@@ -991,28 +998,25 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
         return limitNumber != null ? limitNumber.intValue() : defaultValue;
     }
 
+    public QueryResult handleSqlQuery(Document query, int numberToSkip, int numberToReturn){
+        return new QueryResult(List.of(new Document("UPDATED",0)));
+    }
+
     @Override
     public QueryResult handleQuery(MongoQuery query) {
         try {
+            QueryParameters queryParameters = toQueryParameters(query);
             currentQuery = query.getQuery();
             clearLastStatus(query.getChannel());
+            if(query.getQuery().containsKey("$sql")){
+                return handleSqlQuery(query.getQuery(),queryParameters.getNumberToSkip(),queryParameters.getLimit());
+            }
             String collectionName = query.getCollectionName();
             MongoCollection<P> collection = resolveCollection(collectionName, false);
             if (collection == null) {
-                if(query.getQuery().containsKey("$sql")){
-                    return new QueryResult(List.of(new Document("result",0)));
-                }
                 return new QueryResult();
             }
-            int numberToSkip = query.getNumberToSkip();
-            int batchSize = query.getNumberToReturn();
 
-            if (batchSize < -1) {
-                // actually: request to close cursor automatically
-                batchSize = -batchSize;
-            }
-
-            QueryParameters queryParameters = toQueryParameters(query, numberToSkip, batchSize);
             return collection.handleQuery(queryParameters);
         }finally {
             currentQuery = null;
@@ -1279,14 +1283,14 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
                 throw new InvalidNamespaceError(getFullCollectionNamespace(collectionName));
             }
             MongoCollection<P> collection = resolveCollection(collectionName, false);
-            final int n;
+            long n;
             if (collection == null) {
                 n = 0;
             } else {
                 n = collection.deleteDocuments(selector, limit, oplog);
             }
-            Document result = new Document("n", Integer.valueOf(n));
-            result.append("deletedCount", Integer.valueOf(n));
+            Document result = new Document("n", n);
+            result.append("deletedCount", n);
             putLastResult(channel, result);
             return result;
         } catch (MongoServerError e) {
@@ -1313,7 +1317,7 @@ public abstract class AbstractMongoDatabase<P> implements MongoDatabase {
         putLastResult(channel, error);
     }
 
-    private Document toWriteError(int index, int n, MongoServerException e) {
+    private Document toWriteError(long index, long n, MongoServerException e) {
         Document error = new Document();
         error.put("n", n);
         error.put("index", index);

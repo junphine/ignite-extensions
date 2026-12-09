@@ -418,7 +418,7 @@ public class DocumentUtil {
 	}
    
     /**
-     * 
+     * 将document转为BinaryObject
      * @param igniteBinary
      * @param doc
      * @param typeName 
@@ -426,13 +426,16 @@ public class DocumentUtil {
      * @return
      */
     public static BinaryObject documentToBinaryObject(IgniteBinary igniteBinary,String typeName, Document doc, String idField){	
-    	String docTypeName = (String)doc.getOrDefault("_class",typeName);	
+    	String docTypeName = (String)doc.getOrDefault("_class",typeName);
     	BinaryTypeImpl type = (BinaryTypeImpl)igniteBinary.type(docTypeName);
 		BinaryObjectBuilder bb = igniteBinary.builder(docTypeName);	
 		Set<Map.Entry<String,Object>> ents = doc.entrySet();
-	    for(Map.Entry<String,Object> ent: ents){	    	
+	    for(Map.Entry<String,Object> ent: ents){
 	    	String $key =  ent.getKey();
 	    	Object $value = ent.getValue();
+			if($key.equals(idField) && doc.size()>1) {
+				continue;
+			}
 	    	
 			try {	
 				$value = bsonObjectToJavaObject($value);
@@ -449,12 +452,12 @@ public class DocumentUtil {
 					BinaryFieldMetadata field = type.metadata().fieldsMap().get($key);
 					if(field!=null) {
 						$value = BinaryFieldReader.readOtherBinaryField($value,field.typeId());
+						bb.setField($key, $value);
+						continue;
 					}
 				}
-				if($key.equals(idField) && doc.size()>1) {
-								
-				}
-				else if($key.equals("_data") && doc.size()<=2) {
+
+				if($key.equals("_data") && doc.size()<=2) {
 					Object bValue = igniteBinary.toBinary($value);
 					if(bValue instanceof BinaryObject) {						
 						return (BinaryObject)bValue;

@@ -29,7 +29,7 @@ public class AbstractMongoCollectionTest {
         }
 
         @Override
-        public int count() {
+        public long count() {
             throw new UnsupportedOperationException();
         }
 

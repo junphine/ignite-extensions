@@ -7,9 +7,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import de.bwaldvogel.mongo.backend.ignite.util.ExpiringCache;
+import org.apache.ignite.IgniteCheckedException;
+import org.apache.ignite.cache.eviction.lru.LruEvictionPolicyFactory;
 import org.apache.ignite.cache.query.FieldsQueryCursor;
+import org.apache.ignite.cache.query.SqlFieldsQuery;
+import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.internal.GridKernalContext;
 import org.apache.ignite.internal.processors.GridProcessorAdapter;
+import org.apache.ignite.internal.processors.cache.IgniteInternalCache;
 import org.apache.ignite.internal.processors.cache.QueryCursorImpl;
 
 import org.apache.ignite.internal.processors.query.*;
@@ -41,12 +47,15 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
 	private MongoQueryEngineConfiguration config = new MongoQueryEngineConfiguration();
  
 	private String database;
+
+	private ExpiringCache<String,List<GridQueryFieldMetadata>> metadataCache;
     /**
      * @param ctx Kernal context.
      */
     public MongoQueryEngine(GridKernalContext ctx) {
         super(ctx);
         this.database = ctx.igniteInstanceName();
+		this.metadataCache = new ExpiringCache(1000*60*60,1000);
     }
 
     /** {@inheritDoc} */
@@ -65,8 +74,11 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
     	for(Document doc: result) {
     		resultList.add(mapDoc(doc,fieldsMeta));
     	}
-    	QueryCursorImpl<List<?>> queryCursor = new QueryCursorImpl<>(resultList);
+    	QueryCursorImpl<List<?>> queryCursor = new QueryCursorImpl<>(resultList,null,result.isQuery());
     	queryCursor.fieldsMeta(fieldsMeta);
+		if(this.metadataCache!=null){
+			this.metadataCache.put(qry,fieldsMeta);
+        }
         return List.of(queryCursor);
     }
 
@@ -76,14 +88,20 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
         String schemaName,
         String qry
     ) throws IgniteSQLException {
-    	List<GridQueryFieldMetadata> metadata = new ArrayList<>();
-		Document sql = new Document("$sql",qry);
-		MongoQuery mongoQuery = new MongoQuery(null,null,this.database+'.'+schemaName,0,1,sql,null);
-		QueryResult result = IgniteBackend.instance.handleQuery(mongoQuery);
-		for(Document doc: result) {
-			mapDoc(doc,metadata);
+    	List<GridQueryFieldMetadata> fieldsMeta = new ArrayList<>();
+		SqlFieldsQuery query = ctx.unwrap(SqlFieldsQuery.class);
+		if(query.getArgs()!=null) {
+			int i = 1;
+			for (Object param : query.getArgs()) {
+				MongoFieldMetadata meta = new MongoFieldMetadata();
+				meta.schemaName = schemaName;
+				meta.name = "param"+i;
+				meta.type = param.getClass().getSimpleName();
+				fieldsMeta.add(meta);
+				i++;
+			}
 		}
-        return List.of(metadata);
+        return List.of(fieldsMeta);
     }
 
     /** {@inheritDoc} */
@@ -92,7 +110,14 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
         String schemaName,
         String qry
     ) throws IgniteSQLException {
+		if(this.metadataCache!=null){
+			List<GridQueryFieldMetadata> fieldsMeta = this.metadataCache.get(qry);
+			if(fieldsMeta!=null){
+				return List.of(fieldsMeta);
+			}
+		}
     	Document sql = new Document("$sql",qry);
+		sql.put("$fieldsMetadata",true);
     	MongoQuery mongoQuery = new MongoQuery(null,null,this.database+'.'+schemaName,0,10,sql,null);
     	QueryResult result = IgniteBackend.instance.handleQuery(mongoQuery);
     	
@@ -113,6 +138,7 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
         List<Object[]> batchedParams
     ) throws IgniteSQLException {
     	List<FieldsQueryCursor<List<?>>> cursors = new ArrayList<>();
+		int i = 0;
     	for(Object[] params: batchedParams) {
 	    	Document sql = new Document("$sql",convertPrepareStatementToSql(qry,params));
 	    	MongoQuery mongoQuery = new MongoQuery(null,null,this.database+'.'+schemaName,0,-1,sql,null);
@@ -126,6 +152,11 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
 	    	QueryCursorImpl<List<?>> queryCursor = new QueryCursorImpl<>(resultList);
 	    	queryCursor.fieldsMeta(fieldsMeta);	    	
 	    	cursors.add(queryCursor);
+			if(this.metadataCache!=null && i==0 && fieldsMeta.size()>0){
+				this.metadataCache.put(qry,fieldsMeta);
+				i++;
+			}
+
     	}
     	return cursors;
     }
@@ -214,7 +245,7 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
     
     private static String arrayToString(Object array) {
         StringBuilder sb = new StringBuilder();
-        if (array.getClass().getComponentType() == byte.class) {
+        if (array!=null && array.getClass().getComponentType() == byte.class) {
         	sb.append("'");
             byte[] byteArray = (byte[]) array;
             for (byte b : byteArray) {
@@ -222,7 +253,7 @@ public class MongoQueryEngine extends GridProcessorAdapter implements QueryEngin
             }
             sb.append("'");
         }
-        else if (array.getClass().getComponentType() == char.class) {
+        else if (array!=null && array.getClass().getComponentType() == char.class) {
         	sb.append("'");
         	char[] byteArray = (char[]) array;
             for (char b : byteArray) {

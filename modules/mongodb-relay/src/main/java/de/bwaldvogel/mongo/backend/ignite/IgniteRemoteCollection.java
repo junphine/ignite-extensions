@@ -27,7 +27,6 @@ import java.util.stream.StreamSupport;
 import static de.bwaldvogel.mongo.backend.ignite.util.DocumentUtil.*;
 
 public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
-
 	final ClientCache<Object, BinaryObject> dataMap;
 	private String schema;
 	private String tableName;
@@ -123,7 +122,7 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
     }
 
     @Override
-    public int count() {
+    public long count() {
     	if(this.getCollectionName().equals("system.namespaces")) {
     		IgniteRemoteDatabase database = (IgniteRemoteDatabase)this.getDatabase();
     		return ((List)database.listCollectionNamespaces()).size();
@@ -299,69 +298,22 @@ public class IgniteRemoteCollection extends AbstractMongoCollection<Object> {
     protected CloseableIterator<Document> matchDocuments(Document query, Document orderBy, int numberToSkip, int numberToReturn) {       
         boolean isSysDB = this.getDatabaseName().equals(IgniteBackend.SYS_DB_NAME);
 		final String idField = this.options.getIdField();
-        if(query.containsKey("$sql")) {
-        	Object sqlQuery = query.get("$sql");
-        	SqlFieldsQuery sqlQ;
-        	if(sqlQuery instanceof String) {
-        		sqlQ = new SqlFieldsQuery(sqlQuery.toString());
-        	}
-        	else if(sqlQuery instanceof Document) {        		
-        		Document sqlInfo = (Document)sqlQuery;
-        		String sql = (String)sqlInfo.get("query");
-        		sqlQ = new SqlFieldsQuery(sql);
-        		if(sqlInfo.containsKey("args")) {
-        			Object args = sqlInfo.get("args");
-        			if(args instanceof List) {
-        				sqlQ.setArgs(((List)args).toArray());
-        			}
-        			else {
-        				sqlQ.setArgs(args);
-        			}
-        		}
-        		if(sqlInfo.containsKey("schema")) {
-        			sqlQ.setSchema(sqlInfo.get("schema").toString());
-        		}
-        		if(sqlInfo.containsKey("local")) {
-        			sqlQ.setLocal(sqlInfo.get("local").equals(true));
-        		}
-        		if(sqlInfo.containsKey("distributedJoins")) {
-        			sqlQ.setDistributedJoins(sqlInfo.get("distributedJoins").equals(true));
-        		}
-        		if(sqlInfo.containsKey("collocated")) {
-        			sqlQ.setCollocated(sqlInfo.get("collocated").equals(true));
-        		}
-        	}
-        	else {
-        		throw new InvalidOptionsException("$sql value must be String or Document!");
-        	}
-       	 	
-        	if(getTableName()!=null) {
-        		// cache does not have table or queryentity
-	        	FieldsQueryCursor<List<?>>  cursor = dataMap.query(sqlQ);
-	    		
-	    		return TransformerUtil.mapListField(cursor,idField);
-       	 	}
-        	else {
-				throw new IllegalOperationException("query:"+sqlQuery);
-			}
-        }
-        else {
-	        IgniteBiPredicate<Object, Object> filter = null;
-	        if(isSysDB && query.containsKey("ns")) {
-	        	final String ns = (String)query.get("ns");
-	        	if(ns!=null) {
-		        	filter = new FieldEqualsMatch("ns",ns);
-	        	}
-	        }
-	        
-	        ScanQuery<Object, Object> scan = new ScanQuery<>(query.isEmpty() ? null : filter);
-		 
-			QueryCursor<Entry<Object, Object>>  cursor = dataMap.query(scan);
-		    
-		    return TransformerUtil.map(cursor,idField);
-        }
-    }
 
+		IgniteBiPredicate<Object, Object> filter = null;
+		if(isSysDB && query.containsKey("ns")) {
+			final String ns = (String)query.get("ns");
+			if(ns!=null) {
+				filter = new FieldEqualsMatch("ns",ns);
+			}
+		}
+
+		ScanQuery<Object, Object> scan = new ScanQuery<>(query.isEmpty() ? null : filter);
+
+		QueryCursor<Entry<Object, Object>>  cursor = dataMap.query(scan);
+
+		return TransformerUtil.map(cursor,idField);
+
+    }
     
     @Override
     public void drop() {

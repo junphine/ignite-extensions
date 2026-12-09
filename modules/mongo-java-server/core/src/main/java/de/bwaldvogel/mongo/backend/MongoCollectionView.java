@@ -104,13 +104,13 @@ public class MongoCollectionView<P> implements MongoCollection<P> {
     }
 
     @Override
-    public int count(Document query, int skip, int limit) {
+    public long count(Document query, int skip, int limit) {
         Document docNew = alterQuery(query);
         return viewOn.count(docNew,skip,limit);
     }
 
     @Override
-    public int count() {
+    public long count() {
         Document docNew = alterQuery(new Document());
         return viewOn.count(docNew,0,-1);
     }
@@ -214,7 +214,7 @@ public class MongoCollectionView<P> implements MongoCollection<P> {
     }
 
     @Override
-    public  int deleteDocuments(Document selector, int limit, Oplog oplog) {
+    public  long deleteDocuments(Document selector, int limit, Oplog oplog) {
         Document selectorNew = alterQuery(selector);
         return viewOn.deleteDocuments(selectorNew, limit, oplog);
     }

@@ -11,16 +11,16 @@ public class MongoDBQueryHolder {
     private final String collection;
     private final SQLCommandType sqlCommandType;
     private Document query = new Document();
-    private Document updateSet = new Document();
-    private List<String> fieldsToUnset = new ArrayList<>();
+    private Document updateSet = null;
+    private List<String> fieldsToUnset = null;
     private Document projection = new Document();
-    private Document sort = new Document();
-    private Document aliasProjection = new Document();
+    private Document sort = null;
+    private Document aliasProjection = null;
     private List<Document> joinPipeline = new ArrayList<Document>();
     private boolean distinct = false;
     private boolean countAll = false;
     private List<String> groupBys = new ArrayList<>();
-    private Document having = new Document();
+    private Document having = null;
     private long limit = -1;
     private long offset = -1;
     /**

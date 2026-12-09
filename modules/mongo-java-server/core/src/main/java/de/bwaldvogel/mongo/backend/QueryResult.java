@@ -11,6 +11,7 @@ public class QueryResult implements Iterable<Document> {
 
     private final Iterable<Document> documents;
     private final long cursorId;
+    private boolean isQuery = true;
 
     public QueryResult() {
         this(Collections.emptyList(), EmptyCursor.get());
@@ -48,5 +49,13 @@ public class QueryResult implements Iterable<Document> {
 
     public long getCursorId() {
         return cursorId;
+    }
+
+    public boolean isQuery() {
+        return isQuery;
+    }
+
+    public void setQuery(boolean query) {
+        isQuery = query;
     }
 }

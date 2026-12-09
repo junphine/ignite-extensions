@@ -81,11 +81,11 @@ public interface MongoCollection<P> {
     Document updateDocuments(Document selector, Document update, ArrayFilters arrayFilters,
                              boolean isMulti, boolean isUpsert, Oplog oplog);
 
-    default int deleteDocuments(Document selector, int limit) {
+    default long deleteDocuments(Document selector, int limit) {
         return deleteDocuments(selector, limit, NoopOplog.get());
     }
 
-    int deleteDocuments(Document selector, int limit, Oplog oplog);
+    long deleteDocuments(Document selector, int limit, Oplog oplog);
 
     Document handleDistinct(Document query);
 
@@ -95,13 +95,13 @@ public interface MongoCollection<P> {
 
     Document findAndModify(Document query);
 
-    int count(Document query, int skip, int limit);
+    long count(Document query, int skip, int limit);
 
     default boolean isEmpty() {
         return count() == 0;
     }
 
-    int count();
+    long count();
 
     default int getNumIndexes() {
         return getIndexes().size();

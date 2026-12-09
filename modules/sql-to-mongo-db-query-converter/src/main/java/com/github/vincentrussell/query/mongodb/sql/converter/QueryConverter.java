@@ -962,7 +962,7 @@ public final class QueryConverter {
         }
 
         Document aliasProjection = mongoDBQueryHolder.getAliasProjection();
-        if (!aliasProjection.isEmpty()) {
+        if (aliasProjection!=null && !aliasProjection.isEmpty()) {
             //Alias Group by
             documents.add(new Document("$project", aliasProjection));
         }

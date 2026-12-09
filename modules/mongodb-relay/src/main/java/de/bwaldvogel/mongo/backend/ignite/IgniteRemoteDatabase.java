@@ -3,13 +3,18 @@ package de.bwaldvogel.mongo.backend.ignite;
 import de.bwaldvogel.mongo.MongoCollection;
 import de.bwaldvogel.mongo.MongoDatabase;
 import de.bwaldvogel.mongo.backend.*;
+import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
 import de.bwaldvogel.mongo.bson.Document;
+import de.bwaldvogel.mongo.exception.IllegalOperationException;
+import de.bwaldvogel.mongo.exception.InvalidOptionsException;
 import de.bwaldvogel.mongo.oplog.Oplog;
 import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.cache.CacheAtomicityMode;
 import org.apache.ignite.cache.CacheMode;
+import org.apache.ignite.cache.query.FieldsQueryCursor;
 import org.apache.ignite.cache.query.QueryCursor;
 import org.apache.ignite.cache.query.ScanQuery;
+import org.apache.ignite.cache.query.SqlFieldsQuery;
 import org.apache.ignite.client.*;
 
 import javax.cache.Cache;
@@ -18,12 +23,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-
 import static de.bwaldvogel.mongo.backend.Constants.ID_FIELD;
 
-
 public class IgniteRemoteDatabase extends AbstractMongoDatabase<Object> {
-	public static final String DEFAULT_DB_NAME = "default";
+
+    public static final String DEFAULT_DB_NAME = "default";
 	public static final String INDEX_DB_PREFIX = "INDEXES.";
 	private static Map<UUID, ClientTransaction> transactionsMap = new ConcurrentHashMap<>();
     private IgniteClient mvStore;
@@ -110,7 +114,58 @@ public class IgniteRemoteDatabase extends AbstractMongoDatabase<Object> {
             //-return new IgniteSortedIndex(ignite.context(),collection,indexName,keys,sparse);
     	}
     	return null;
-     }
+    }
+
+    @Override
+    public QueryResult handleSqlQuery(Document query, int numberToSkip, int numberToReturn) {
+        if(query.containsKey("$sql")) {
+            Object sqlQuery = query.get("$sql");
+            SqlFieldsQuery sqlQ;
+            if(sqlQuery instanceof String) {
+                sqlQ = new SqlFieldsQuery(sqlQuery.toString());
+            }
+            else if(sqlQuery instanceof Document) {
+                Document sqlInfo = (Document)sqlQuery;
+                String sql = (String)sqlInfo.get("query");
+                sqlQ = new SqlFieldsQuery(sql);
+                if(sqlInfo.containsKey("args")) {
+                    Object args = sqlInfo.get("args");
+                    if(args instanceof List) {
+                        sqlQ.setArgs(((List)args).toArray());
+                    }
+                    else {
+                        sqlQ.setArgs(args);
+                    }
+                }
+                if(sqlInfo.containsKey("schema")) {
+                    sqlQ.setSchema(sqlInfo.get("schema").toString());
+                }
+                if(sqlInfo.containsKey("local")) {
+                    sqlQ.setLocal(sqlInfo.get("local").equals(true));
+                }
+                if(sqlInfo.containsKey("distributedJoins")) {
+                    sqlQ.setDistributedJoins(sqlInfo.get("distributedJoins").equals(true));
+                }
+                if(sqlInfo.containsKey("collocated")) {
+                    sqlQ.setCollocated(sqlInfo.get("collocated").equals(true));
+                }
+            }
+            else {
+                throw new InvalidOptionsException("$sql value must be String or Document!");
+            }
+
+            if(sqlQ.getSql()!=null) {
+                // cache does not have table or queryentity
+                FieldsQueryCursor<List<?>> cursor = this.getIgniteClient().query(sqlQ);
+                QueryResult result = new QueryResult(TransformerUtil.mapListField(cursor).toIterable());
+                if(cursor.getColumnsCount()==1 && cursor.getFieldName(0).equals("UPDATED")){
+                    result.setQuery(false);
+                }
+                return result;
+            }
+        }
+        throw new IllegalOperationException("SQL query:"+query);
+    }
 
     @Override
     public void drop(Oplog oplog) {

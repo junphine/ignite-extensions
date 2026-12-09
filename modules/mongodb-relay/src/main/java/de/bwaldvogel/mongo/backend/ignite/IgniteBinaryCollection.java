@@ -1,7 +1,5 @@
 package de.bwaldvogel.mongo.backend.ignite;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.util.*;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -9,6 +7,7 @@ import java.util.stream.StreamSupport;
 import javax.cache.Cache;
 import javax.cache.Cache.Entry;
 
+import com.github.vincentrussell.query.mongodb.sql.converter.MongoDBQueryHolder;
 import de.bwaldvogel.mongo.backend.*;
 import de.bwaldvogel.mongo.exception.*;
 import org.apache.commons.lang3.StringUtils;
@@ -22,7 +21,6 @@ import org.apache.ignite.cache.query.FieldsQueryCursor;
 import org.apache.ignite.cache.query.QueryCursor;
 import org.apache.ignite.cache.query.ScanQuery;
 import org.apache.ignite.cache.query.SqlFieldsQuery;
-import org.apache.ignite.cache.query.SqlQuery;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.apache.ignite.internal.GridKernalContext;
 import org.apache.ignite.internal.IgniteEx;
@@ -33,10 +31,6 @@ import org.apache.ignite.internal.util.typedef.T2;
 import org.apache.ignite.internal.util.typedef.T3;
 import org.apache.ignite.lang.IgniteBiPredicate;
 import org.apache.ignite.predicate.FieldEqualsMatch;
-
-import com.github.vincentrussell.query.mongodb.sql.converter.FieldType;
-import com.github.vincentrussell.query.mongodb.sql.converter.ParseException;
-import com.github.vincentrussell.query.mongodb.sql.converter.QueryConverter;
 
 import de.bwaldvogel.mongo.backend.ignite.util.BinaryObjectMatch;
 import de.bwaldvogel.mongo.backend.ignite.util.TransformerUtil;
@@ -175,7 +169,7 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
     }
 
     @Override
-    public int count() {
+    public long count() {
     	if(this.getCollectionName().equals("system.namespaces")) {
     		IgniteDatabase database = (IgniteDatabase)this.getDatabase();
     		return ((List)database.listCollectionNamespaces()).size();
@@ -228,8 +222,7 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
     }
     
     @Override
-    protected QueryResult queryDocuments(Document query, Document orderBy, int numberToSkip, int limit, int batchSize,
-            Document fieldSelector) {
+    protected QueryResult queryDocuments(Document query, Document orderBy, int numberToSkip, int limit, int batchSize, Document fieldSelector) {
 		query = Utils.normalizeDocument(query);
 		
 		List<Iterable<Object>> indexResult = new ArrayList<>();
@@ -351,88 +344,25 @@ public class IgniteBinaryCollection extends AbstractMongoCollection<Object> {
     protected CloseableIterator<Document> matchDocuments(Document query, Document orderBy, int numberToSkip, int numberToReturn) {       
         boolean isSysDB = this.getDatabaseName().equals(IgniteBackend.SYS_DB_NAME);
 		final String idField = this.options.getIdField();
-        if(query.containsKey("$sql")) {
-        	Object sqlQuery = query.get("$sql");
-        	SqlFieldsQuery sqlQ;
-        	if(sqlQuery instanceof String) {
-        		sqlQ = new SqlFieldsQuery(sqlQuery.toString());
-        	}
-        	else if(sqlQuery instanceof Document) {        		
-        		Document sqlInfo = (Document)sqlQuery;
-        		String sql = (String)sqlInfo.get("query");
-        		sqlQ = new SqlFieldsQuery(sql);
-        		if(sqlInfo.containsKey("args")) {
-        			Object args = sqlInfo.get("args");
-        			if(args instanceof List) {
-        				sqlQ.setArgs(((List)args).toArray());
-        			}
-        			else {
-        				sqlQ.setArgs(args);
-        			}
-        		}
-        		if(sqlInfo.containsKey("schema")) {
-        			sqlQ.setSchema(sqlInfo.get("schema").toString());
-        		}
-        		if(sqlInfo.containsKey("local")) {
-        			sqlQ.setLocal(sqlInfo.get("local").equals(true));
-        		}
-        		if(sqlInfo.containsKey("distributedJoins")) {
-        			sqlQ.setDistributedJoins(sqlInfo.get("distributedJoins").equals(true));
-        		}
-        		if(sqlInfo.containsKey("collocated")) {
-        			sqlQ.setCollocated(sqlInfo.get("collocated").equals(true));
-        		}
-        	}
-        	else {
-        		throw new InvalidOptionsException("$sql value must be String or Document!");
-        	}
-       	 	
-        	if(getTableName()!=null && (sqlQ.getSql().contains(getTableName()) || sqlQ.getSql().contains(getTableName().toUpperCase()))) {
-        		// cache does not have table or queryentity
-	        	FieldsQueryCursor<List<?>>  cursor = dataMap.query(sqlQ);
-	    		
-	    		return TransformerUtil.mapListField(cursor,idField);
-       	 	}
-        	else {
-				try {
-					QueryConverter queryConverter = new QueryConverter.Builder()
-							.sqlString(sqlQ.getSql())
-							.aggregationBatchSize(sqlQ.getPageSize())
-							.aggregationAllowDiskUse(false)
-							.build();
-					
-					SQLQueryRunner runner = new SQLQueryRunner(queryConverter);
-					if(queryConverter.getMongoQuery().getCollection().toLowerCase().startsWith("information_schema.")) {
-						return runner.run(IgniteBackend.instance.adminDatabase());
-			        }
-					return runner.run((AbstractMongoDatabase)this.getDatabase());
-					
-				} catch (ParseException e) {
-					throw new FailedToParseException(e.getMessage());					
-				} catch (Exception e) {
-					throw new IllegalOperationException(e.getMessage());	
-				}
-        	}
-        }
-        else {
-	        IgniteBiPredicate<Object, Object> filter = null;
-	        if(isSysDB && query.containsKey("ns")) {
-	        	final String ns = (String)query.get("ns");
-	        	if(ns!=null) {
-		        	filter = new FieldEqualsMatch("ns",ns);
-	        	}
-	        }
-	        else {
-	        	filter = new BinaryObjectMatch(query,idField);
-	        }
-	        
-	        ScanQuery<Object, Object> scan = new ScanQuery<>(query.isEmpty() ? null : filter);
-		 
-			QueryCursor<Cache.Entry<Object, Object>>  cursor = dataMap.query(scan);		  
-		    
-		    return TransformerUtil.map(cursor,idField);
-        }
+		IgniteBiPredicate<Object, Object> filter = null;
+		if(isSysDB && query.containsKey("ns")) {
+			final String ns = (String)query.get("ns");
+			if(ns!=null) {
+				filter = new FieldEqualsMatch("ns",ns);
+			}
+		}
+		else {
+			filter = new BinaryObjectMatch(query,idField);
+		}
+
+		ScanQuery<Object, Object> scan = new ScanQuery<>(query.isEmpty() ? null : filter);
+
+		QueryCursor<Cache.Entry<Object, Object>>  cursor = dataMap.query(scan);
+
+		return TransformerUtil.map(cursor,idField);
+
     }
+
 
     
     @Override

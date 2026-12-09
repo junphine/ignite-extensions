@@ -502,7 +502,7 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
                     returnDocument = oldDocument;
                 }
                 lastErrorObject = new Document("updatedExisting", Boolean.TRUE);
-                lastErrorObject.put("n", Integer.valueOf(1));
+                lastErrorObject.put("n", 1L);
             }
         }
 
@@ -575,7 +575,7 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
             }
             index++;
         }
-        result.put("n", insertedIds.size());
+        result.put("n", Long.valueOf(insertedIds.size()));
         if (!writeErrors.isEmpty()) {
             result.put("writeErrors", writeErrors);
         }
@@ -615,7 +615,7 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
     }
 
     @Override
-    public int deleteDocuments(Document selector, int limit, Oplog oplog) {
+    public long deleteDocuments(Document selector, int limit, Oplog oplog) {
         List<Object> deletedDocumentIds = new ArrayList<>();
         for (Document document : handleQuery(selector, 0, limit)) {
             if (limit > 0 && deletedDocumentIds.size() >= limit) {
@@ -640,7 +640,7 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
         }
         updateQuery = Utils.normalizeDocument(updateQuery);
         selector = Utils.normalizeDocument(selector);
-        int nMatched = 0;
+        long nMatched = 0;
         List<Object> updatedIds = new ArrayList<>();
         for (Document document : queryDocuments(selector, null, 0, 0, 0, null)) {
             Integer matchPos = matcher.matchPosition(document, selector);
@@ -666,8 +666,8 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
             oplog.handleUpdate(getFullName(), selector, updateQuery, updatedIds);
         }
 
-        result.put("n", Integer.valueOf(nMatched));
-        result.put("nModified", Integer.valueOf(updatedIds.size()));
+        result.put("n", Long.valueOf(nMatched));
+        result.put("nModified", Long.valueOf(updatedIds.size()));
         return result;
     }
 
@@ -796,9 +796,9 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
     }
 
     @Override
-    public int count(Document query, int skip, int limit) {
+    public long count(Document query, int skip, int limit) {
         if (query == null || query.keySet().isEmpty()) {
-            int count = count();
+            long count = count();
             if (skip > 0) {
                 count = Math.max(0, count - skip);
             }
@@ -809,7 +809,7 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
         }
 
         int numberToReturn = Math.max(limit, 0);
-        int count = 0;
+        long count = 0;
         Iterator<?> it = queryDocuments(query, null, skip, numberToReturn, 0, new Document(getIdField(), 1)).iterator();
         while (it.hasNext()) {
             it.next();
@@ -821,7 +821,7 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
     @Override
     public Document getStats() {
         int dataSize = getDataSize();
-        int count = count();
+        long count = count();
 
         Document response = new Document("ns", getFullName());
         response.put("count", Long.valueOf(count));
@@ -890,14 +890,14 @@ public abstract class AbstractMongoCollection<P> implements MongoCollection<P> {
     @Override
     public Document validate() {
         Document response = new Document("ns", getFullName());
-        response.put("extentCount", Integer.valueOf(0));
+        response.put("extentCount", Long.valueOf(0));
         response.put("datasize", Long.valueOf(getDataSize()));
-        response.put("nrecords", Integer.valueOf(count()));
+        response.put("nrecords", count());
 
-        response.put("nIndexes", Integer.valueOf(indexes.size()));
+        response.put("nIndexes", indexes.size());
         Document keysPerIndex = new Document();
         for (Index<P> index : indexes) {
-            keysPerIndex.put(index.getName(), Long.valueOf(index.getCount()));
+            keysPerIndex.put(index.getName(), index.getCount());
         }
 
         response.put("keysPerIndex", keysPerIndex);

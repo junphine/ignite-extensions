@@ -70,45 +70,45 @@ public class TransformerUtil {
           }
       };
 	}
-	
-	public static CloseableIterator<Document> mapListField(final FieldsQueryCursor<List<?>> cursor,final String idField){
-		final Iterator<List<?>> iterator = cursor.iterator();
-		final int fieldCount = cursor.getColumnsCount();
-		final String[] fieldNames = new String[fieldCount];
-		for(int i=0;i<fieldCount;i++) {
-  		  	fieldNames[i] = cursor.getFieldName(i);
-  		  	if(fieldNames[i].equals("_key")) {
-  		  		fieldNames[i] = idField;
-  		  	}
-  	  	}
-		
-		return new CloseableIterator<Document>() {
-          @Override
-          public boolean hasNext() {
-              return iterator.hasNext();
-          }
 
-          @Override
-          public void remove() {
-              iterator.remove();
-          }
+    public static CloseableIterator<Document> mapListField(final FieldsQueryCursor<List<?>> cursor) {
+        final Iterator<List<?>> iterator = cursor.iterator();
+        final int fieldCount = cursor.getColumnsCount();
+        final String[] fieldNames = new String[fieldCount];
+        for (int i = 0; i < fieldCount; i++) {
+            fieldNames[i] = cursor.getFieldName(i);
+            if (fieldNames[i].equalsIgnoreCase("_key")) {
+                fieldNames[i] = "_id";
+            }
+        }
 
-          @Override
-          public Document next() {
-        	  List<?> row = iterator.next();
-        	  Document doc = new Document();
-        	  for(int i=0;i<fieldCount;i++) {
-        		  doc.put(fieldNames[i], row.get(i));
-        	  }        	  	 
-              return doc;
-          }
+        return new CloseableIterator<Document>() {
+            @Override
+            public boolean hasNext() {
+                return iterator.hasNext();
+            }
 
-          @Override
-          public void close() {
-        	  cursor.close();
-          }
-      };
-	}
+            @Override
+            public void remove() {
+                iterator.remove();
+            }
+
+            @Override
+            public Document next() {
+                List<?> row = iterator.next();
+                Document doc = new Document();
+                for (int i = 0; i < fieldCount; i++) {
+                    doc.put(fieldNames[i], row.get(i));
+                }
+                return doc;
+            }
+
+            @Override
+            public void close() {
+                cursor.close();
+            }
+        };
+    }
 	
 	public static int indexCompareTo(Index a, Index b) {
 		return a.getPriority()-b.getPriority();

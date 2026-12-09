@@ -46,7 +46,7 @@ public abstract class AbstractSynchronizedMongoCollection<P> extends AbstractMon
     }
 
     @Override
-    public synchronized int deleteDocuments(Document selector, int limit, Oplog oplog) {
+    public synchronized long deleteDocuments(Document selector, int limit, Oplog oplog) {
         return super.deleteDocuments(selector, limit, oplog);
     }
 
